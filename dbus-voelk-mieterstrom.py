@@ -4,7 +4,7 @@
 dbus-voelk-mieterstrom  -  mehrere Shelly-Energiezaehler fuer Victron Venus OS
 
  * beliebig viele Shelly-Zaehler (Gen1 3EM/EM, Gen2/Gen3 Pro 3EM, Pro EM, 3EM-63 ...)
- * Verwaltung im Menue des GX-Geraets (Einstellungen -> Shelly-Zaehler), nichts ist hart kodiert
+ * Verwaltung im Menue des GX-Geraets (Einstellungen -> Mieterstrom), nichts ist hart kodiert
  * optional zusaetzlich eine Weboberflaeche ("http_port" in config.json)
  * virtuelle Zaehler, die mehrere Shellys vorzeichenrichtig addieren und als
    Netzzaehler / PV-Wechselrichter / AC-Last auf dem D-Bus erscheinen

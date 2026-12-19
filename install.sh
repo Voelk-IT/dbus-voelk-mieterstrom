@@ -11,7 +11,7 @@ mkdir -p /var/log/$DAEMON_NAME
 # --- Dienst ---------------------------------------------------------------
 ln -sfn "$SCRIPT_DIR/service" "/service/$DAEMON_NAME"
 
-# --- Menue "Einstellungen -> Shelly-Zaehler" --------------------------------
+# --- Menue "Einstellungen -> Mieterstrom" --------------------------------
 install_menu() {
     if [ ! -f "$QML_DIR/PageSettings.qml" ]; then
         echo "Klassische Oberflaeche (gui-v1) nicht gefunden - Menue wird nicht eingebaut."
@@ -49,7 +49,7 @@ import \"utils.js\" as Utils"
     [ -f "$QML_DIR/PageSettings.qml.voelkmieterstrom-orig" ] || cp "$QML_DIR/PageSettings.qml" "$QML_DIR/PageSettings.qml.voelkmieterstrom-orig"
     python3 "$SCRIPT_DIR/menu-patch.py" add "$QML_DIR/PageSettings.qml" || return
     RESTART_GUI=1
-    echo "Klassische Oberflaeche: Einstellungen -> Shelly-Zaehler (ganz unten)"
+    echo "Klassische Oberflaeche: Einstellungen -> Mieterstrom (ganz unten)"
 }
 
 # --- Neue Oberflaeche (gui-v2): Plugin unter Einstellungen -> Integrationen -> UI Plugins
@@ -64,7 +64,7 @@ install_plugin() {
         ln -sfn "$SCRIPT_DIR/gx-app" "/data/apps/available/$DAEMON_NAME"
         ln -sfn "/data/apps/available/$DAEMON_NAME" "/data/apps/enabled/$DAEMON_NAME"
         RESTART_GUI=1
-        echo "Neue Oberflaeche: Einstellungen -> Integrationen -> UI Plugins -> Shelly-Zaehler"
+        echo "Neue Oberflaeche: Einstellungen -> Integrationen -> UI Plugins -> Mieterstrom"
     fi
 }
 

@@ -189,8 +189,10 @@ Zum Einschalten in `/data/dbus-voelk-mieterstrom/config.json` unter `settings` d
   eines Shelly, kWh-Zählung, mit Victrons `velib_python` auf einem Test-D-Bus.
 - **Gegen das Mieterstrom-Portal geprüft (1.0.0):** Kopplung, Übertragung, Ablehnung durch das Portal,
   Ausfall der Verbindung, Puffer, Neustart des Dienstes und Nachlieferung.
-- **Unter dem neuen Namen noch auf keinem GX-Gerät gelaufen:** Installation, Menüpunkt
-  „Mieterstrom" und die Seite „Übertragung an Portal".
+- **Auf einem Cerbo GX gelaufen (Venus OS v3.80~39, 19.12.2026):** Installation neben dem
+  Shelly-Plugin, Dienst und Menüeintrag, Auslesen eines Shelly, Einschalten der Übertragung
+  über die Menüwerte, HTTPS-Verbindung zum Portal und Puffern der Messpunkte. Die Seiten
+  selbst hat dabei noch niemand am Bildschirm durchgeklickt.
 - **Noch nicht auf einem Gerät gelaufen:** das Plugin der neuen Oberfläche (gui-v2) und das
   Verhalten zusammen mit ESS.
 
