@@ -202,9 +202,10 @@ class Uploader(threading.Thread):
             entry = {'id': mid, 'name': m.cfg['name'], 'role': role, 'online': ph is not None}
             if ph:
                 entry['power_w'] = round(sum(d['p'] for d in ph.values()), 1)
-                known = all(d['ef'] is not None and d['er'] is not None for d in ph.values())
-                entry['forward_kwh'] = round(sum(d['ef'] for d in ph.values()), 3) if known else None
-                entry['reverse_kwh'] = round(sum(d['er'] for d in ph.values()), 3) if known else None
+                # Zaehlerstand: das Summenregister des Zaehlers, wenn er eins hat
+                ef, er = m.energy()
+                entry['forward_kwh'] = None if ef is None else round(ef, 3)
+                entry['reverse_kwh'] = None if er is None else round(er, 3)
                 entry['phases'] = {
                     'L%d' % n: {'power_w': round(d['p'], 1), 'voltage_v': round(d['v'], 1),
                                 'current_a': round(d['i'], 2),

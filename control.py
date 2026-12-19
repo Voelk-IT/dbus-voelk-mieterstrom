@@ -32,7 +32,7 @@ REPORT_ROLES = ['none', 'grid', 'inverter', 'load']           # Abrechnungsrolle
 
 
 def empty_meter(slot):
-    return {'id': '', 'name': '', 'host': '', 'username': '', 'password': '', 'mode': 'three',
+    return {'id': '', 'name': '', 'host': '', 'source': 'shelly', 'service': '', 'serial': '', 'username': '', 'password': '', 'mode': 'three',
             'channel': 0, 'phase': 1, 'invert': False, 'enabled': True, 'report': 'none',
             'publish': {'role': 'none', 'instance': 50 + slot, 'position': 0}}
 
@@ -55,6 +55,9 @@ class MenuControl:
         self.defer = defer
         self.status = ''
         self.test_result = [''] * METER_SLOTS
+        self.bus_meters = []          # Energiezaehler, die das GX-Geraet selbst kennt
+        self._scan_age = 0
+        self.rescan()
         self._load()
         self._register()
         self.refresh()
@@ -103,7 +106,22 @@ class MenuControl:
         self.saved = self.snapshot()
 
     def meter_used(self, i):
-        return bool(self.meters[i]['host'].strip())
+        m = self.meters[i]
+        if m.get('source') == 'dbus':
+            return bool(m.get('service'))
+        return bool(m['host'].strip())
+
+    def rescan(self):
+        try:
+            self.bus_meters = self.app.scan_dbus_meters()
+        except Exception as e:
+            log.warning('Suche nach Energiezählern am GX-Gerät fehlgeschlagen: %s', e)
+
+    def _pick_of(self, m):
+        for n, d in enumerate(self.bus_meters):
+            if d['service'] == m.get('service') or (m.get('serial') and d['serial'] == m['serial']):
+                return n + 1
+        return 0
 
     def virtual_used(self, j):
         v = self.virtuals[j]
@@ -134,7 +152,7 @@ class MenuControl:
             ids[i] = m['id']
             out = copy.deepcopy(m)
             out['slot'] = i
-            out['name'] = m['name'].strip() or 'Shelly %d' % (i + 1)
+            out['name'] = m['name'].strip() or 'Zähler %d' % (i + 1)
             out['host'] = m['host'].strip()
             meters.append(out)
         virtuals = []
@@ -180,6 +198,9 @@ class MenuControl:
         add('/Upload/PairingCode', '')
         add('/Upload/DeviceId', '')
         add('/MeterSlots', METER_SLOTS)
+        add('/Bus/Count', 0)
+        add('/Bus/List', '')
+        add('/Bus/Rescan', 0, True)
         add('/VirtualSlots', VIRTUAL_SLOTS)
         for i in range(METER_SLOTS):
             p = '/Meters/%d/' % i
@@ -189,9 +210,10 @@ class MenuControl:
                                     ('Username', True), ('Mode', True), ('Channel', True), ('Phase', True),
                                     ('Invert', True), ('Enabled', True), ('Role', True), ('Instance', True),
                                     ('Report', True),
+                                    ('Source', True), ('BusPick', True), ('BusText', False),
                                     ('Position', True), ('Test', True), ('Delete', True)):
                 add(p + name, '' if name in ('Summary', 'StatusText', 'PasswordState', 'TestResult', 'Name',
-                                              'Host', 'Password', 'Username') else 0, writeable)
+                                              'Host', 'Password', 'Username', 'BusText') else 0, writeable)
         for j in range(VIRTUAL_SLOTS):
             p = '/Virtuals/%d/' % j
             for name, writeable in (('Used', False), ('Summary', False), ('StatusText', False),
@@ -231,10 +253,26 @@ class MenuControl:
             b['/Upload/Summary'] = 'aus' if not info['active'] else (
                 'Fehler' if self.app.uploader.error else 'aktiv')
             b['/Upload/StatusText'] = info['status']
+        self._scan_age += 1
+        if self._scan_age >= 10:       # etwa alle zehn Sekunden neu suchen
+            self._scan_age = 0
+            self.rescan()
+        b['/Bus/Count'] = len(self.bus_meters)
+        b['/Bus/Rescan'] = 0
+        b['/Bus/List'] = '\n'.join('%d: %s' % (n + 1, self.app.describe_dbus_meter(d))
+                                   for n, d in enumerate(self.bus_meters)) or 'Kein Energiezähler am GX-Gerät gefunden'
         for i, m in enumerate(self.meters):
             p = '/Meters/%d/' % i
             used = self.meter_used(i)
             b[p + 'Used'] = 1 if used else 0
+            is_bus = m.get('source') == 'dbus'
+            pick = self._pick_of(m) if is_bus else 0
+            b[p + 'Source'] = 1 if is_bus else 0
+            b[p + 'BusPick'] = pick
+            b[p + 'BusText'] = '' if not is_bus else (
+                self.app.describe_dbus_meter(self.bus_meters[pick - 1]) if pick else (
+                    'Gespeicherter Zähler ist gerade nicht angemeldet' if m.get('service')
+                    else 'Noch keiner gewählt – unten die Nummer einstellen'))
             b[p + 'Name'] = m['name']
             b[p + 'Host'] = m['host']
             b[p + 'Username'] = m['username']
@@ -341,6 +379,9 @@ class MenuControl:
             if int(value):
                 self._load()
                 self.test_result = [''] * METER_SLOTS
+        elif parts == ['Bus', 'Rescan']:
+            if int(value):
+                self.rescan()
         elif parts == ['Settings', 'PollIntervalMs']:
             self.interval = self._num(value, 250, 60000)
         elif parts[0] == 'Upload':
@@ -377,6 +418,22 @@ class MenuControl:
             m['name'] = str(value)[:40]
         elif field == 'Host':
             m['host'] = str(value).strip()[:255]
+        elif field == 'Source':
+            m['source'] = 'dbus' if self._num(value, 0, 1) else 'shelly'
+            if m['source'] == 'dbus':
+                m['publish']['role'] = 'none'
+                self.rescan()
+                # gibt es nur einen freien Zaehler, ist die Wahl klar
+                taken = {x.get('service') for x in self.meters if x is not m and x.get('source') == 'dbus'}
+                free = [d for d in self.bus_meters if d['service'] not in taken]
+                if not m.get('service') and len(free) == 1:
+                    self._take(m, free[0])
+        elif field == 'BusPick':
+            n = self._num(value, 0, max(1, len(self.bus_meters)))
+            if n == 0 or n > len(self.bus_meters):
+                m['service'], m['serial'] = '', ''
+            else:
+                self._take(m, self.bus_meters[n - 1])
         elif field == 'Username':
             m['username'] = str(value).strip()[:64]
         elif field == 'Password':
@@ -396,7 +453,7 @@ class MenuControl:
         elif field == 'Enabled':
             m['enabled'] = bool(int(value))
         elif field == 'Role':
-            m['publish']['role'] = METER_ROLES[self._num(value, 0, 3)]
+            m['publish']['role'] = 'none' if m.get('source') == 'dbus' else METER_ROLES[self._num(value, 0, 3)]
         elif field == 'Report':
             m['report'] = REPORT_ROLES[self._num(value, 0, 3)]
         elif field == 'Instance':
@@ -448,19 +505,34 @@ class MenuControl:
         else:
             raise ValueError('unbekanntes Feld')
 
+    def _take(self, m, d):
+        m['service'], m['serial'] = d['service'], d['serial']
+        if not m['name'].strip():
+            m['name'] = (d['name'] or d['product'])[:40]
+        if m.get('report', 'none') == 'none' and d['kind'] == 'grid':
+            m['report'] = 'grid'
+
     def _test(self, i):
         m = self.meters[i]
+        is_bus = m.get('source') == 'dbus'
         if not self.meter_used(i):
-            self.test_result[i] = 'Zuerst die IP-Adresse eintragen'
+            self.test_result[i] = 'Zuerst einen Zähler wählen' if is_bus else 'Zuerst die IP-Adresse eintragen'
             return
-        self.test_result[i] = 'Frage Shelly ab ...'
+        self.test_result[i] = 'Frage Zähler ab ...'
         data = {'host': m['host'].strip(), 'username': m['username'], 'password': m['password']}
+        service = m.get('service')
 
         def run():
             try:
-                r = self.app.probe(data)
-                text = '%s (Gen%s): %s' % (r['model'], r['gen'], ', '.join(
-                    'Kanal %d %s' % (c['id'], _watts(c['p'])) for c in r['channels']))
+                if is_bus:
+                    r = self.app.probe_dbus(service)
+                    text = '%s: %s' % (r['model'], ', '.join('L%d %s' % (n, _watts(p)) for n, p in r['phases'].items()))
+                    if r['forward_kwh'] is not None:
+                        text += ', Zählerstand %.2f kWh' % r['forward_kwh']
+                else:
+                    r = self.app.probe(data)
+                    text = '%s (Gen%s): %s' % (r['model'], r['gen'], ', '.join(
+                        'Kanal %d %s' % (c['id'], _watts(c['p'])) for c in r['channels']))
             except Exception as e:
                 text = 'Fehlgeschlagen: %s' % e
 

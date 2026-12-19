@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import requests
 from requests.auth import HTTPBasicAuth, HTTPDigestAuth
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 BASE_DIR = os.path.dirname(os.path.realpath(__file__))
 CONFIG_FILE = os.path.join(BASE_DIR, 'config.json')
 STATE_FILE = os.path.join(BASE_DIR, 'state.json')
@@ -177,15 +177,25 @@ def validate_config(new, old):
         if not _ID_RE.match(mid) or mid in ids:
             raise ValueError('%s: ungültige oder doppelte ID' % name)
         ids.add(mid)
+        source = 'dbus' if m.get('source') == 'dbus' else 'shelly'
         host = str(m.get('host', '')).strip()
-        if not _HOST_RE.match(host):
-            raise ValueError('%s: IP-Adresse/Hostname ist ungültig' % name)
+        service = str(m.get('service') or '').strip()
+        if source == 'dbus':
+            host = ''
+            if not _SERVICE_RE.match(service) or OWN_MARK in service:
+                raise ValueError('%s: kein Victron-Zähler ausgewählt' % name)
+        else:
+            service = ''
+            if not _HOST_RE.match(host):
+                raise ValueError('%s: IP-Adresse/Hostname ist ungültig' % name)
         password = m.get('password')
         if password is None:
             password = old_meters.get(mid, {}).get('password', '')
         mode = m.get('mode') if m.get('mode') in ('three', 'single') else 'three'
         pub = m.get('publish') or {}
         role = pub.get('role') if pub.get('role') in ROLES else 'none'
+        if source == 'dbus':
+            role = 'none'  # der Zaehler steht schon als Geraet auf dem D-Bus
         publish = {
             'role': role,
             'instance': _int(pub.get('instance', 50), 1, 255, name + ' - Geräte-Instanz'),
@@ -195,6 +205,8 @@ def validate_config(new, old):
             claim(publish['instance'], name)
         meters.append({
             'id': mid, 'slot': _slot(m.get('slot')), 'name': name, 'host': host,
+            'source': source, 'service': service,
+            'serial': str(m.get('serial') or '')[:64] if source == 'dbus' else '',
             'username': str(m.get('username') or '')[:64],
             'password': str(password or '')[:128],
             'mode': mode,
@@ -442,6 +454,12 @@ class MeterRuntime(threading.Thread):
             return None
         return r[1]
 
+    def energy(self):
+        ph = self.phases()
+        if not ph or any(d['ef'] is None or d['er'] is None for d in ph.values()):
+            return (None, None)
+        return (sum(d['ef'] for d in ph.values()), sum(d['er'] for d in ph.values()))
+
     def live(self):
         ph = self.phases()
         out = {'online': ph is not None, 'error': self.error if ph is None else '',
@@ -451,6 +469,207 @@ class MeterRuntime(threading.Thread):
                              for k, d in ph.items()}
             out['total'] = round(sum(d['p'] for d in ph.values()), 1)
         return out
+
+
+# --------------------------------------------------------------------------
+# Energiezaehler, die das GX-Geraet schon selbst kennt (Victron VM-3P75CT,
+# Carlo Gavazzi EM24/ET340/EM540, ABB, Eastron ueber dbus-modbus-client ...).
+# Sie stehen als com.victronenergy.grid/acload/pvinverter auf dem D-Bus und
+# werden von dort nur gelesen.
+# --------------------------------------------------------------------------
+
+DBUS_KINDS = {'grid': 'Netzzähler', 'acload': 'AC-Last', 'pvinverter': 'PV-Wechselrichter'}
+OWN_MARK = '.voelkmieterstrom_'   # eigene Dienste nie als Quelle anbieten
+_SERVICE_RE = re.compile(r'^com\.victronenergy\.(grid|acload|pvinverter)\.[A-Za-z0-9_\-.]{1,100}$')
+
+
+def _num_or_none(value):
+    # ungueltige Werte kommen vom D-Bus als leeres Feld
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _text(value):
+    return str(value) if isinstance(value, str) else ''
+
+
+def _bus_values(bus, service, timeout=2.0):
+    """Alle Werte eines Dienstes als {'/Pfad': Wert}."""
+    raw = bus.call_blocking(service, '/', 'com.victronenergy.BusItem', 'GetValue', '', (), timeout=timeout)
+    if not hasattr(raw, 'items'):
+        raise ValueError('Dienst liefert keine Werteliste')
+    return {'/' + str(k).lstrip('/'): v for k, v in raw.items()}
+
+
+def scan_dbus_meters(bus=None):
+    """Energiezaehler auf dem D-Bus, sortiert und ohne unsere eigenen."""
+    if NO_DBUS:
+        return list(FAKE_DBUS_METERS)
+    own = bus is None
+    if own:
+        bus = new_bus()
+        bus.set_exit_on_disconnect(False)
+    found = []
+    try:
+        for name in sorted(str(n) for n in bus.list_names()):
+            if not _SERVICE_RE.match(name) or OWN_MARK in name:
+                continue
+            try:
+                v = _bus_values(bus, name, timeout=1.0)
+            except Exception:
+                continue
+            inst = _num_or_none(v.get('/DeviceInstance'))
+            found.append({'service': name, 'kind': name.split('.')[2],
+                          'product': _text(v.get('/ProductName')) or 'Energiezähler',
+                          'name': _text(v.get('/CustomName')),
+                          'serial': _text(v.get('/Serial')),
+                          'instance': None if inst is None else int(inst)})
+    finally:
+        if own:
+            try:
+                bus.close()
+            except Exception:
+                pass
+    return found
+
+
+def describe_dbus_meter(d):
+    text = d['name'] or d['product']
+    extra = [DBUS_KINDS.get(d['kind'], d['kind'])]
+    if d['instance'] is not None:
+        extra.append('Instanz %d' % d['instance'])
+    if d['serial']:
+        extra.append('Nr. ' + d['serial'])
+    return '%s (%s)' % (text, ', '.join(extra))
+
+
+FAKE_DBUS_METERS = []   # nur fuer Tests ohne D-Bus
+FAKE_DBUS_VALUES = {}
+
+
+def phases_from_bus(values, invert=False):
+    """Werte eines Zaehler-Dienstes in unsere Form bringen.
+    Rueckgabe: (phases, (bezug_kwh, lieferung_kwh))."""
+    g = lambda path: _num_or_none(values.get(path))
+    phases = {}
+    for n in (1, 2, 3):
+        p = g('/Ac/L%d/Power' % n)
+        if p is None:
+            continue
+        v = g('/Ac/L%d/Voltage' % n) or 0.0
+        i = g('/Ac/L%d/Current' % n)
+        if i is None:
+            i = p / v if v > 1 else 0.0
+        phases[n] = {'p': p, 'v': v, 'i': abs(i),
+                     'ef': g('/Ac/L%d/Energy/Forward' % n), 'er': g('/Ac/L%d/Energy/Reverse' % n)}
+    if not phases:
+        p = g('/Ac/Power')
+        if p is None:
+            raise ValueError('Zähler liefert keine Leistung')
+        phases[1] = {'p': p, 'v': g('/Ac/Voltage') or 0.0, 'i': abs(g('/Ac/Current') or 0.0),
+                     'ef': None, 'er': None}
+    ef, er = g('/Ac/Energy/Forward'), g('/Ac/Energy/Reverse')
+    if ef is None and all(d['ef'] is not None for d in phases.values()):
+        ef = sum(d['ef'] for d in phases.values())
+    if er is None:
+        per = [d['er'] for d in phases.values()]
+        # Zaehler ohne Lieferregister (z. B. PV-Wechselrichter): Lieferung = 0
+        er = sum(per) if all(x is not None for x in per) else (0.0 if ef is not None else None)
+    for d in phases.values():
+        if invert:
+            d['p'], d['ef'], d['er'] = -d['p'], d['er'], d['ef']
+        d['i'] = -d['i'] if d['p'] < 0 else d['i']
+    if invert:
+        ef, er = er, ef
+    return phases, (ef, er)
+
+
+class DbusMeterRuntime(threading.Thread):
+    """Liest einen Energiezaehler, den das GX-Geraet selbst fuehrt."""
+
+    def __init__(self, cfg, interval):
+        super().__init__(daemon=True, name='dbus-' + cfg['id'])
+        self.cfg = cfg
+        self.interval = max(1.0, interval)
+        self.stale_after = max(5.0, self.interval * 5)
+        self.reading = None      # (monotonic, phases, (ef, er))
+        self.error = 'Noch keine Daten'
+        self.service = cfg['service']
+        self.product = ''
+        self._bus = None
+        self._stop = threading.Event()
+
+    def stop(self):
+        self._stop.set()
+
+    def _values(self):
+        if NO_DBUS:
+            if self.service not in FAKE_DBUS_VALUES:
+                raise ValueError('Zähler ist nicht mehr am GX-Gerät angemeldet')
+            return FAKE_DBUS_VALUES[self.service]
+        if self._bus is None:
+            self._bus = new_bus()
+            self._bus.set_exit_on_disconnect(False)
+        if not self._bus.name_has_owner(self.service):
+            # nach einem Portwechsel heisst der Dienst anders: ueber die Seriennummer wiederfinden
+            serial = self.cfg.get('serial')
+            match = [d for d in scan_dbus_meters(self._bus) if serial and d['serial'] == serial]
+            if len(match) != 1:
+                raise ValueError('Zähler ist nicht mehr am GX-Gerät angemeldet')
+            self.service = match[0]['service']
+            log.info('%s: Zähler jetzt unter %s', self.cfg['name'], self.service)
+        return _bus_values(self._bus, self.service)
+
+    def run(self):
+        while not self._stop.is_set():
+            started = time.monotonic()
+            try:
+                values = self._values()
+                phases, totals = phases_from_bus(values, self.cfg['invert'])
+                self.product = _text(values.get('/ProductName'))
+                self.reading = (time.monotonic(), phases, totals)
+                if self.error:
+                    log.info('%s (%s): Daten kommen', self.cfg['name'], self.service)
+                self.error = ''
+            except Exception as e:
+                msg = str(e) if isinstance(e, ValueError) else 'D-Bus: %s' % (str(e)[:120] or type(e).__name__)
+                if msg != self.error:
+                    log.warning('%s (%s): %s', self.cfg['name'], self.service, msg)
+                self.error = msg
+                if self._bus is not None and not isinstance(e, ValueError):
+                    try:
+                        self._bus.close()
+                    except Exception:
+                        pass
+                    self._bus = None
+            self._stop.wait(max(0.2, self.interval - (time.monotonic() - started)))
+
+    def phases(self, now=None):
+        r = self.reading
+        if r is None or (now or time.monotonic()) - r[0] > self.stale_after:
+            return None
+        return r[1]
+
+    def energy(self):
+        r = self.reading
+        return r[2] if r is not None else (None, None)
+
+    def live(self):
+        ph = self.phases()
+        out = {'online': ph is not None, 'error': self.error if ph is None else '',
+               'model': self.product or 'Victron-Zähler', 'gen': '', 'mac': self.cfg.get('serial', '')}
+        if ph:
+            out['phases'] = {str(k): {'p': round(d['p'], 1), 'v': round(d['v'], 1), 'i': round(d['i'], 2)}
+                             for k, d in ph.items()}
+            out['total'] = round(sum(d['p'] for d in ph.values()), 1)
+        return out
+
+
+def make_runtime(cfg, interval):
+    if cfg.get('source') == 'dbus':
+        return DbusMeterRuntime(cfg, interval)
+    return MeterRuntime(cfg, interval)
 
 
 # --------------------------------------------------------------------------
@@ -740,7 +959,7 @@ class App:
         self.meters = {}
         for m in self.config['meters']:
             if m['enabled']:
-                self.meters[m['id']] = MeterRuntime(m, self.interval)
+                self.meters[m['id']] = make_runtime(m, self.interval)
         self.published = [PublishedMeter(m) for m in self.meters.values() if m.cfg['publish']['role'] != 'none']
         self.virtuals = {}
         for v in self.config['virtuals']:
@@ -754,7 +973,7 @@ class App:
             self.uploader.start()
             log.info('Übertragung an %s alle %d s, Gerät %s', s['upload_url'], s['upload_interval_s'],
                      self.uploader.device)
-        log.info('%d Shelly-Zähler, %d virtuelle Zähler aktiv', len(self.meters), len(self.virtuals))
+        log.info('%d Zähler, %d virtuelle Zähler aktiv', len(self.meters), len(self.virtuals))
         self.menu = None
         self._ticks = 0
 
@@ -816,6 +1035,31 @@ class App:
             self.config = cfg
         log.info('Konfiguration gespeichert - Dienst startet neu')
         threading.Timer(0.5, self.quit).start()
+
+    scan_dbus_meters = staticmethod(lambda: scan_dbus_meters())
+    describe_dbus_meter = staticmethod(lambda d: describe_dbus_meter(d))
+
+    def probe_dbus(self, service):
+        if not _SERVICE_RE.match(str(service)) or OWN_MARK in str(service):
+            raise ValueError('Kein Victron-Zähler ausgewählt')
+        try:
+            if NO_DBUS:
+                values = FAKE_DBUS_VALUES[service]
+            else:
+                bus = new_bus()
+                bus.set_exit_on_disconnect(False)
+                try:
+                    values = _bus_values(bus, service)
+                finally:
+                    bus.close()
+            phases, (ef, er) = phases_from_bus(values)
+        except ValueError:
+            raise
+        except Exception:
+            raise ValueError('Zähler antwortet nicht')
+        return {'model': _text(values.get('/ProductName')) or 'Victron-Zähler',
+                'phases': {n: round(d['p'], 1) for n, d in sorted(phases.items())},
+                'forward_kwh': ef, 'reverse_kwh': er}
 
     def probe(self, data):
         host = str(data.get('host', '')).strip()
@@ -894,6 +1138,8 @@ def make_handler(app):
                 self._send(200, app.public_config())
             elif path == '/api/live':
                 self._send(200, app.live())
+            elif path == '/api/dbus-meters':
+                self._send(200, [dict(d, text=describe_dbus_meter(d)) for d in scan_dbus_meters()])
             else:
                 self._send(404, {'error': 'Nicht gefunden'})
 
@@ -914,7 +1160,10 @@ def make_handler(app):
                     auth_ok.clear()
                     self._send(200, {'ok': True})
                 elif path == '/api/probe':
-                    self._send(200, app.probe(data))
+                    if data.get('source') == 'dbus':
+                        self._send(200, app.probe_dbus(data.get('service')))
+                    else:
+                        self._send(200, app.probe(data))
                 elif path == '/api/upload-now':
                     if app.uploader is None:
                         raise ValueError('Übertragung ist nicht eingeschaltet (erst speichern)')
@@ -968,7 +1217,8 @@ def main():
         except KeyboardInterrupt:
             pass
     else:
-        from dbus.mainloop.glib import DBusGMainLoop
+        from dbus.mainloop.glib import DBusGMainLoop, threads_init
+        threads_init()  # Victron-Zaehler werden in eigenen Threads vom D-Bus gelesen
         DBusGMainLoop(set_as_default=True)
         app = App()
         loop = GLib.MainLoop()

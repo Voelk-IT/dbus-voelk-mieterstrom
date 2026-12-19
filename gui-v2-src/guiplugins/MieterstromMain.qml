@@ -62,7 +62,7 @@ PluginPage {
 		}
 
 		PluginSettingsListHeader {
-			text: "Virtuelle Zähler (Summe mehrerer Shellys)"
+			text: "Virtuelle Zähler (Summe mehrerer Zähler)"
 			preferredVisible: root.running
 		}
 
@@ -99,12 +99,12 @@ PluginPage {
 		}
 
 		PluginSettingsListHeader {
-			text: "Shelly-Zähler"
+			text: "Zähler (Shelly oder Victron)"
 			preferredVisible: root.running
 		}
 
 		PluginListNavigation {
-			text: mName0.valid && mName0.value !== "" ? mName0.value : "Shelly 1"
+			text: mName0.valid && mName0.value !== "" ? mName0.value : "Zähler 1"
 			secondaryText: mSum0.valid ? mSum0.value : ""
 			pageUrl: Qt.resolvedUrl("MieterstromMeter.qml")
 			pageProperties: ({ slotIndex: 0 })
@@ -112,7 +112,7 @@ PluginPage {
 		}
 
 		PluginListNavigation {
-			text: mName1.valid && mName1.value !== "" ? mName1.value : "Shelly 2"
+			text: mName1.valid && mName1.value !== "" ? mName1.value : "Zähler 2"
 			secondaryText: mSum1.valid ? mSum1.value : ""
 			pageUrl: Qt.resolvedUrl("MieterstromMeter.qml")
 			pageProperties: ({ slotIndex: 1 })
@@ -120,7 +120,7 @@ PluginPage {
 		}
 
 		PluginListNavigation {
-			text: mName2.valid && mName2.value !== "" ? mName2.value : "Shelly 3"
+			text: mName2.valid && mName2.value !== "" ? mName2.value : "Zähler 3"
 			secondaryText: mSum2.valid ? mSum2.value : ""
 			pageUrl: Qt.resolvedUrl("MieterstromMeter.qml")
 			pageProperties: ({ slotIndex: 2 })
@@ -128,7 +128,7 @@ PluginPage {
 		}
 
 		PluginListNavigation {
-			text: mName3.valid && mName3.value !== "" ? mName3.value : "Shelly 4"
+			text: mName3.valid && mName3.value !== "" ? mName3.value : "Zähler 4"
 			secondaryText: mSum3.valid ? mSum3.value : ""
 			pageUrl: Qt.resolvedUrl("MieterstromMeter.qml")
 			pageProperties: ({ slotIndex: 3 })
@@ -136,7 +136,7 @@ PluginPage {
 		}
 
 		PluginListNavigation {
-			text: mName4.valid && mName4.value !== "" ? mName4.value : "Shelly 5"
+			text: mName4.valid && mName4.value !== "" ? mName4.value : "Zähler 5"
 			secondaryText: mSum4.valid ? mSum4.value : ""
 			pageUrl: Qt.resolvedUrl("MieterstromMeter.qml")
 			pageProperties: ({ slotIndex: 4 })
@@ -144,7 +144,7 @@ PluginPage {
 		}
 
 		PluginListNavigation {
-			text: mName5.valid && mName5.value !== "" ? mName5.value : "Shelly 6"
+			text: mName5.valid && mName5.value !== "" ? mName5.value : "Zähler 6"
 			secondaryText: mSum5.valid ? mSum5.value : ""
 			pageUrl: Qt.resolvedUrl("MieterstromMeter.qml")
 			pageProperties: ({ slotIndex: 5 })
@@ -152,7 +152,7 @@ PluginPage {
 		}
 
 		PluginListNavigation {
-			text: mName6.valid && mName6.value !== "" ? mName6.value : "Shelly 7"
+			text: mName6.valid && mName6.value !== "" ? mName6.value : "Zähler 7"
 			secondaryText: mSum6.valid ? mSum6.value : ""
 			pageUrl: Qt.resolvedUrl("MieterstromMeter.qml")
 			pageProperties: ({ slotIndex: 6 })
@@ -160,7 +160,7 @@ PluginPage {
 		}
 
 		PluginListNavigation {
-			text: mName7.valid && mName7.value !== "" ? mName7.value : "Shelly 8"
+			text: mName7.valid && mName7.value !== "" ? mName7.value : "Zähler 8"
 			secondaryText: mSum7.valid ? mSum7.value : ""
 			pageUrl: Qt.resolvedUrl("MieterstromMeter.qml")
 			pageProperties: ({ slotIndex: 7 })

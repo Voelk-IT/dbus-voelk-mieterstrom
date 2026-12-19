@@ -141,10 +141,17 @@ input[type=text], input[type=password], input[type=number], select {
 <dialog id="dlg-meter"><form method="dialog" id="form-meter">
   <h3 id="m-title">Shelly-Zähler</h3>
   <div class="row">
-    <label>Name<input type="text" id="m-name" maxlength="40" required></label>
-    <label>IP-Adresse oder Hostname<input type="text" id="m-host" placeholder="192.168.1.50" required></label>
+    <label>Zählerart<select id="m-source">
+      <option value="shelly">Shelly (über das Netzwerk)</option>
+      <option value="dbus">Victron-Energiezähler (am GX-Gerät angemeldet)</option>
+    </select></label>
   </div>
   <div class="row">
+    <label>Name<input type="text" id="m-name" maxlength="40" required></label>
+    <label id="m-host-wrap">IP-Adresse oder Hostname<input type="text" id="m-host" placeholder="192.168.1.50"></label>
+    <label id="m-service-wrap">Zähler am GX-Gerät<select id="m-service"></select></label>
+  </div>
+  <div class="row" id="m-auth-wrap">
     <label>Passwort (nur falls am Shelly gesetzt)<input type="password" id="m-pass" autocomplete="new-password"></label>
     <label>Benutzer (nur Gen1)<input type="text" id="m-user" placeholder="admin"></label>
   </div>
@@ -152,7 +159,7 @@ input[type=text], input[type=password], input[type=number], select {
     <button type="button" id="m-probe" style="flex:0 0 auto">Verbindung testen</button>
     <div class="probe" id="m-probe-out" hidden></div>
   </div>
-  <div class="row">
+  <div class="row" id="m-mode-wrap">
     <label>Messart<select id="m-mode">
       <option value="three">Dreiphasig (Kanäle A, B, C = L1, L2, L3)</option>
       <option value="single">Einzelner Kanal auf einer Phase</option>
@@ -310,7 +317,8 @@ function render() {
   for (const m of cfg.meters) {
     const d = live.meters[m.id], ok = isSaved('meters', m);
     const dot = h('span', { class: 'dot' + (ok && d ? (d.online ? ' ok' : ' bad') : '') });
-    const info = [m.host, m.mode === 'three' ? 'dreiphasig' : 'Kanal ' + m.channel + ' auf L' + m.phase];
+    const info = m.source === 'dbus' ? ['Victron-Zähler am GX-Gerät']
+      : [m.host, m.mode === 'three' ? 'dreiphasig' : 'Kanal ' + m.channel + ' auf L' + m.phase];
     if (d && d.model) info.push(d.model + (d.gen ? ' (Gen' + d.gen + ')' : ''));
     if (m.invert) info.push('Vorzeichen umgekehrt');
     if (m.publish.role !== 'none') info.push('eigenes Gerät: ' + ROLE[m.publish.role] + ', Instanz ' + m.publish.instance);
@@ -362,9 +370,11 @@ function freeInstance(start) {
 /* ---------- Shelly-Dialog ---------- */
 function openMeter(m) {
   editing = m || null;
-  const d = m || { name: '', host: '', username: '', mode: 'three', channel: 0, phase: 1, invert: false,
+  const d = m || { name: '', host: '', source: 'shelly', service: '', username: '', mode: 'three', channel: 0, phase: 1, invert: false,
                    enabled: true, report: 'none', publish: { role: 'none', instance: freeInstance(50), position: 0 } };
-  $('m-title').textContent = m ? 'Shelly bearbeiten' : 'Shelly hinzufügen';
+  $('m-title').textContent = m ? 'Zähler bearbeiten' : 'Zähler hinzufügen';
+  $('m-source').value = d.source || 'shelly';
+  loadDbusMeters(d.service || '');
   $('m-name').value = d.name; $('m-host').value = d.host; $('m-user').value = d.username || '';
   $('m-pass').value = ''; $('m-pass').placeholder = m && m.has_password ? 'gespeichert, leer = behalten' : '';
   $('m-mode').value = d.mode; $('m-channel').value = d.channel; $('m-phase').value = d.phase;
@@ -375,18 +385,44 @@ function openMeter(m) {
   syncMeterForm();
   $('dlg-meter').showModal();
 }
+let dbusMeters = [];
+async function loadDbusMeters(current) {
+  const sel = $('m-service');
+  try { dbusMeters = await api('/api/dbus-meters'); } catch (e) { dbusMeters = []; }
+  const opts = dbusMeters.map(x => h('option', { value: x.service }, x.text));
+  if (current && !dbusMeters.some(x => x.service === current))
+    opts.unshift(h('option', { value: current }, 'gespeicherter Zähler (gerade nicht angemeldet)'));
+  if (!opts.length) opts.push(h('option', { value: '' }, 'kein Energiezähler gefunden'));
+  sel.replaceChildren(...opts);
+  if (current) sel.value = current;
+}
 function syncMeterForm() {
-  $('m-single').style.display = $('m-mode').value === 'single' ? '' : 'none';
+  const bus = $('m-source').value === 'dbus';
+  $('m-host-wrap').style.display = bus ? 'none' : '';
+  $('m-service-wrap').style.display = bus ? '' : 'none';
+  $('m-auth-wrap').style.display = bus ? 'none' : '';
+  $('m-mode-wrap').style.display = bus ? 'none' : '';
+  $('m-role').closest('.row').style.display = bus ? 'none' : '';
+  $('m-single').style.display = !bus && $('m-mode').value === 'single' ? '' : 'none';
   $('m-inst-wrap').style.visibility = $('m-role').value === 'none' ? 'hidden' : '';
 }
-$('m-mode').onchange = syncMeterForm; $('m-role').onchange = syncMeterForm;
+$('m-mode').onchange = syncMeterForm; $('m-role').onchange = syncMeterForm; $('m-source').onchange = syncMeterForm;
 function meterPassword() {
   const typed = $('m-pass').value;
   if (typed) return typed;
   return editing && editing.has_password ? null : '';
 }
 $('m-probe').onclick = async () => {
-  const out = $('m-probe-out'); out.hidden = false; out.textContent = 'Frage Shelly ab …';
+  const out = $('m-probe-out'); out.hidden = false; out.textContent = 'Frage Zähler ab …';
+  if ($('m-source').value === 'dbus') {
+    try {
+      const r = await api('/api/probe', { source: 'dbus', service: $('m-service').value });
+      out.textContent = r.model + ': ' + Object.entries(r.phases).map(([n, p]) => 'L' + n + ' ' + watts(p)).join(', ') +
+        (r.forward_kwh == null ? '' : ' · Zählerstand ' + r.forward_kwh.toFixed(2) + ' kWh');
+      if (!$('m-name').value) $('m-name').value = r.model;
+    } catch (e) { out.textContent = 'Test fehlgeschlagen: ' + e.message; }
+    return;
+  }
   try {
     const r = await api('/api/probe', { id: editing ? editing.id : '', host: $('m-host').value.trim(),
       username: $('m-user').value.trim(), password: meterPassword() });
@@ -403,12 +439,18 @@ $('form-meter').onsubmit = ev => {
   ev.preventDefault();
   const m = editing || { id: newId('m'), has_password: false };
   const pw = meterPassword();
+  const bus = $('m-source').value === 'dbus';
+  if (bus && !$('m-service').value) { $('m-err').textContent = 'Bitte einen Zähler auswählen.'; return; }
+  if (!bus && !$('m-host').value.trim()) { $('m-err').textContent = 'Bitte die IP-Adresse eintragen.'; return; }
+  const picked = dbusMeters.find(x => x.service === $('m-service').value);
   Object.assign(m, {
-    name: $('m-name').value.trim(), host: $('m-host').value.trim(), username: $('m-user').value.trim(),
+    source: bus ? 'dbus' : 'shelly', service: bus ? $('m-service').value : '',
+    serial: bus ? (picked ? picked.serial : (m.serial || '')) : '',
+    name: $('m-name').value.trim(), host: bus ? '' : $('m-host').value.trim(), username: $('m-user').value.trim(),
     password: pw, has_password: pw === null ? true : !!pw,
     mode: $('m-mode').value, channel: +$('m-channel').value, phase: +$('m-phase').value,
     invert: $('m-invert').checked, enabled: $('m-enabled').checked, report: $('m-report').value,
-    publish: { role: $('m-role').value, instance: +$('m-instance').value || freeInstance(50),
+    publish: { role: bus ? 'none' : $('m-role').value, instance: +$('m-instance').value || freeInstance(50),
                position: (m.publish || {}).position || 0 } });
   if (!editing) cfg.meters.push(m);
   $('dlg-meter').close(); render();

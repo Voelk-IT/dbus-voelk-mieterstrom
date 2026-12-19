@@ -16,9 +16,14 @@ Page {
 	VeQuickItem { id: testItem; uid: root.svc + root.prefix + "/Test" }
 	VeQuickItem { id: testResultItem; uid: root.svc + root.prefix + "/TestResult" }
 	VeQuickItem { id: deleteItem; uid: root.svc + root.prefix + "/Delete" }
+	VeQuickItem { id: sourceItem; uid: root.svc + root.prefix + "/Source" }
+	VeQuickItem { id: busTextItem; uid: root.svc + root.prefix + "/BusText" }
+	VeQuickItem { id: busCountItem; uid: root.svc + "/Bus/Count" }
+	VeQuickItem { id: busListItem; uid: root.svc + "/Bus/List" }
+	readonly property bool isBus: sourceItem.valid && sourceItem.value === 1
 	VeQuickItem { id: usedItem; uid: root.svc + root.prefix + "/Used" }
 
-	title: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Shelly " + (slotIndex + 1)
+	title: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Zähler " + (slotIndex + 1)
 
 	GradientListView {
 		model: VisibleItemModel {
@@ -34,9 +39,36 @@ Page {
 				writeAccessLevel: VenusOS.User_AccessType_User
 			}
 
+			ListRadioButtonGroup {
+				text: "Zählerart"
+				dataItem.uid: root.svc + root.prefix + "/Source"
+				optionModel: [ { display: "Shelly (über das Netzwerk)", value: 0 }, { display: "Victron-Energiezähler (am GX-Gerät)", value: 1 } ]
+				writeAccessLevel: VenusOS.User_AccessType_User
+			}
+
+			PrimaryListLabel {
+				text: "Gewählt: " + (busTextItem.valid ? busTextItem.value : "")
+				preferredVisible: root.isBus
+			}
+
+			ListSpinBox {
+				text: "Nummer des Zählers (siehe Liste)"
+				dataItem.uid: root.svc + root.prefix + "/BusPick"
+				from: 0
+				to: busCountItem.valid ? Math.max(1, busCountItem.value) : 1
+				preferredVisible: root.isBus
+				writeAccessLevel: VenusOS.User_AccessType_User
+			}
+
+			PrimaryListLabel {
+				text: "Gefundene Zähler:\n" + (busListItem.valid ? busListItem.value : "")
+				preferredVisible: root.isBus
+			}
+
 			ListTextField {
 				text: "IP-Adresse oder Hostname"
 				dataItem.uid: root.svc + root.prefix + "/Host"
+				preferredVisible: !root.isBus
 				maximumLength: 60
 				placeholderText: "192.168.1.50"
 				writeAccessLevel: VenusOS.User_AccessType_User
@@ -58,6 +90,7 @@ Page {
 				text: "Messart"
 				dataItem.uid: root.svc + root.prefix + "/Mode"
 				optionModel: [ { display: "Dreiphasig (A, B, C = L1, L2, L3)", value: 0 }, { display: "Einzelner Kanal", value: 1 } ]
+				preferredVisible: !root.isBus
 				writeAccessLevel: VenusOS.User_AccessType_User
 			}
 
@@ -65,7 +98,7 @@ Page {
 				text: "Kanal am Shelly"
 				dataItem.uid: root.svc + root.prefix + "/Channel"
 				optionModel: [ { display: "Kanal 0 / A", value: 0 }, { display: "Kanal 1 / B", value: 1 }, { display: "Kanal 2 / C", value: 2 }, { display: "Kanal 3", value: 3 } ]
-				preferredVisible: modeItem.value === 1
+				preferredVisible: !root.isBus && modeItem.value === 1
 				writeAccessLevel: VenusOS.User_AccessType_User
 			}
 
@@ -73,7 +106,7 @@ Page {
 				text: "Liegt auf Phase"
 				dataItem.uid: root.svc + root.prefix + "/Phase"
 				optionModel: [ { display: "L1", value: 1 }, { display: "L2", value: 2 }, { display: "L3", value: 3 } ]
-				preferredVisible: modeItem.value === 1
+				preferredVisible: !root.isBus && modeItem.value === 1
 				writeAccessLevel: VenusOS.User_AccessType_User
 			}
 
@@ -93,6 +126,7 @@ Page {
 				text: "Als eigenes Gerät anzeigen"
 				dataItem.uid: root.svc + root.prefix + "/Role"
 				optionModel: [ { display: "Nein", value: 0 }, { display: "AC-Last", value: 1 }, { display: "PV-Wechselrichter", value: 2 }, { display: "Netzzähler", value: 3 } ]
+				preferredVisible: !root.isBus
 				writeAccessLevel: VenusOS.User_AccessType_User
 			}
 
@@ -101,7 +135,7 @@ Page {
 				dataItem.uid: root.svc + root.prefix + "/Instance"
 				from: 1
 				to: 255
-				preferredVisible: roleItem.valid && roleItem.value !== 0
+				preferredVisible: !root.isBus && roleItem.valid && roleItem.value !== 0
 				writeAccessLevel: VenusOS.User_AccessType_User
 			}
 
@@ -115,6 +149,7 @@ Page {
 			ListTextField {
 				text: "Passwort (" + (pwStateItem.valid ? pwStateItem.value : "") + ")"
 				dataItem.uid: root.svc + root.prefix + "/Password"
+				preferredVisible: !root.isBus
 				maximumLength: 64
 				writeAccessLevel: VenusOS.User_AccessType_User
 			}
@@ -123,19 +158,20 @@ Page {
 				text: "Gespeichertes Passwort"
 				secondaryText: "Löschen"
 				onClicked: clearPwItem.setValue(1)
-				preferredVisible: pwStateItem.valid && pwStateItem.value === "gesetzt"
+				preferredVisible: !root.isBus && pwStateItem.valid && pwStateItem.value === "gesetzt"
 				writeAccessLevel: VenusOS.User_AccessType_User
 			}
 
 			ListTextField {
 				text: "Benutzer (nur ältere Gen1-Shellys)"
 				dataItem.uid: root.svc + root.prefix + "/Username"
+				preferredVisible: !root.isBus
 				maximumLength: 40
 				writeAccessLevel: VenusOS.User_AccessType_User
 			}
 
 			ListButton {
-				text: "Diesen Shelly entfernen"
+				text: "Diesen Zähler entfernen"
 				secondaryText: "Entfernen"
 				onClicked: deleteItem.setValue(1)
 				preferredVisible: usedItem.valid && usedItem.value === 1

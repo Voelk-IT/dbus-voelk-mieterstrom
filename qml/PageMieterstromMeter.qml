@@ -18,9 +18,14 @@ MbPage {
 	property VBusItem testItem: VBusItem { bind: Utils.path(prefix, "/Test") }
 	property VBusItem testResultItem: VBusItem { bind: Utils.path(prefix, "/TestResult") }
 	property VBusItem deleteItem: VBusItem { bind: Utils.path(prefix, "/Delete") }
+	property VBusItem sourceItem: VBusItem { bind: Utils.path(prefix, "/Source") }
+	property VBusItem busTextItem: VBusItem { bind: Utils.path(prefix, "/BusText") }
+	property VBusItem busCountItem: VBusItem { bind: "com.victronenergy.voelkmieterstrom/Bus/Count" }
+	property VBusItem busListItem: VBusItem { bind: "com.victronenergy.voelkmieterstrom/Bus/List" }
+	property bool isBus: sourceItem.valid && sourceItem.value === 1
 	property VBusItem usedItem: VBusItem { bind: Utils.path(prefix, "/Used") }
 
-	title: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Shelly " + (slotIndex + 1)
+	title: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Zähler " + (slotIndex + 1)
 
 	model: VisibleItemModel {
 		MbItemText {
@@ -38,7 +43,45 @@ MbPage {
 			writeAccessLevel: User.AccessUser
 		}
 
+		MbItemOptions {
+			description: "Zählerart"
+			bind: Utils.path(root.prefix, "/Source")
+			writeAccessLevel: User.AccessUser
+			possibleValues: [
+				MbOption { description: "Shelly (Netzwerk)"; value: 0 },
+				MbOption { description: "Victron-Energiezähler"; value: 1 }
+			]
+		}
+
+		MbItemText {
+			text: "Gewählt: " + (busTextItem.valid ? busTextItem.value : "")
+			wrapMode: Text.WordWrap
+			horizontalAlignment: Text.AlignHCenter
+			show: root.isBus
+		}
+
+		MbSpinBox {
+			description: "Nummer des Zählers (siehe Liste)"
+			show: root.isBus
+			writeAccessLevel: User.AccessUser
+			item {
+				bind: Utils.path(root.prefix, "/BusPick")
+				decimals: 0
+				step: 1
+				min: 0
+				max: busCountItem.valid ? Math.max(1, busCountItem.value) : 1
+			}
+		}
+
+		MbItemText {
+			text: "Gefundene Zähler:\n" + (busListItem.valid ? busListItem.value : "")
+			wrapMode: Text.WordWrap
+			horizontalAlignment: Text.AlignHCenter
+			show: root.isBus
+		}
+
 		MbEditBox {
+			show: !root.isBus
 			description: "IP-Adresse oder Hostname"
 			item.bind: Utils.path(root.prefix, "/Host")
 			maximumLength: 60
@@ -60,6 +103,7 @@ MbPage {
 		}
 
 		MbItemOptions {
+			show: !root.isBus
 			description: "Messart"
 			bind: Utils.path(root.prefix, "/Mode")
 			writeAccessLevel: User.AccessUser
@@ -72,7 +116,7 @@ MbPage {
 		MbItemOptions {
 			description: "Kanal am Shelly"
 			bind: Utils.path(root.prefix, "/Channel")
-			show: modeItem.value === 1
+			show: !root.isBus && modeItem.value === 1
 			writeAccessLevel: User.AccessUser
 			possibleValues: [
 				MbOption { description: "Kanal 0 / A"; value: 0 },
@@ -85,7 +129,7 @@ MbPage {
 		MbItemOptions {
 			description: "Liegt auf Phase"
 			bind: Utils.path(root.prefix, "/Phase")
-			show: modeItem.value === 1
+			show: !root.isBus && modeItem.value === 1
 			writeAccessLevel: User.AccessUser
 			possibleValues: [
 				MbOption { description: "L1"; value: 1 },
@@ -107,6 +151,7 @@ MbPage {
 		}
 
 		MbItemOptions {
+			show: !root.isBus
 			description: "Als eigenes Gerät anzeigen"
 			bind: Utils.path(root.prefix, "/Role")
 			writeAccessLevel: User.AccessUser
@@ -120,7 +165,7 @@ MbPage {
 
 		MbSpinBox {
 			description: "Geräte-Instanz"
-			show: roleItem.valid && roleItem.value !== 0
+			show: !root.isBus && roleItem.valid && roleItem.value !== 0
 			writeAccessLevel: User.AccessUser
 			item {
 				bind: Utils.path(root.prefix, "/Instance")
@@ -144,6 +189,7 @@ MbPage {
 		}
 
 		MbEditBox {
+			show: !root.isBus
 			description: "Passwort (" + (pwStateItem.valid ? pwStateItem.value : "") + ")"
 			item.bind: Utils.path(root.prefix, "/Password")
 			maximumLength: 64
@@ -153,12 +199,13 @@ MbPage {
 		MbOK {
 			description: "Gespeichertes Passwort"
 			value: "Löschen"
-			show: pwStateItem.valid && pwStateItem.value === "gesetzt"
+			show: !root.isBus && pwStateItem.valid && pwStateItem.value === "gesetzt"
 			writeAccessLevel: User.AccessUser
 			onClicked: clearPwItem.setValue(1)
 		}
 
 		MbEditBox {
+			show: !root.isBus
 			description: "Benutzer (nur ältere Gen1-Shellys)"
 			item.bind: Utils.path(root.prefix, "/Username")
 			maximumLength: 40
@@ -166,7 +213,7 @@ MbPage {
 		}
 
 		MbOK {
-			description: "Diesen Shelly entfernen"
+			description: "Diesen Zähler entfernen"
 			value: "Entfernen"
 			show: usedItem.valid && usedItem.value === 1
 			writeAccessLevel: User.AccessUser

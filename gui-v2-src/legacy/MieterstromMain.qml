@@ -63,7 +63,7 @@ Page {
 			}
 
 			SettingsListHeader {
-				text: "Virtuelle Zähler (Summe mehrerer Shellys)"
+				text: "Virtuelle Zähler (Summe mehrerer Zähler)"
 				preferredVisible: root.running
 			}
 
@@ -96,61 +96,61 @@ Page {
 			}
 
 			SettingsListHeader {
-				text: "Shelly-Zähler"
+				text: "Zähler (Shelly oder Victron)"
 				preferredVisible: root.running
 			}
 
 			ListNavigation {
-				text: mName0.valid && mName0.value !== "" ? mName0.value : "Shelly 1"
+				text: mName0.valid && mName0.value !== "" ? mName0.value : "Zähler 1"
 				secondaryText: mSum0.valid ? mSum0.value : ""
 				onClicked: Global.pageManager.pushPage("qrc:/Mieterstrom/MieterstromMeter.qml", { slotIndex: 0 })
 				preferredVisible: root.running
 			}
 
 			ListNavigation {
-				text: mName1.valid && mName1.value !== "" ? mName1.value : "Shelly 2"
+				text: mName1.valid && mName1.value !== "" ? mName1.value : "Zähler 2"
 				secondaryText: mSum1.valid ? mSum1.value : ""
 				onClicked: Global.pageManager.pushPage("qrc:/Mieterstrom/MieterstromMeter.qml", { slotIndex: 1 })
 				preferredVisible: root.running
 			}
 
 			ListNavigation {
-				text: mName2.valid && mName2.value !== "" ? mName2.value : "Shelly 3"
+				text: mName2.valid && mName2.value !== "" ? mName2.value : "Zähler 3"
 				secondaryText: mSum2.valid ? mSum2.value : ""
 				onClicked: Global.pageManager.pushPage("qrc:/Mieterstrom/MieterstromMeter.qml", { slotIndex: 2 })
 				preferredVisible: root.running
 			}
 
 			ListNavigation {
-				text: mName3.valid && mName3.value !== "" ? mName3.value : "Shelly 4"
+				text: mName3.valid && mName3.value !== "" ? mName3.value : "Zähler 4"
 				secondaryText: mSum3.valid ? mSum3.value : ""
 				onClicked: Global.pageManager.pushPage("qrc:/Mieterstrom/MieterstromMeter.qml", { slotIndex: 3 })
 				preferredVisible: root.running
 			}
 
 			ListNavigation {
-				text: mName4.valid && mName4.value !== "" ? mName4.value : "Shelly 5"
+				text: mName4.valid && mName4.value !== "" ? mName4.value : "Zähler 5"
 				secondaryText: mSum4.valid ? mSum4.value : ""
 				onClicked: Global.pageManager.pushPage("qrc:/Mieterstrom/MieterstromMeter.qml", { slotIndex: 4 })
 				preferredVisible: root.running
 			}
 
 			ListNavigation {
-				text: mName5.valid && mName5.value !== "" ? mName5.value : "Shelly 6"
+				text: mName5.valid && mName5.value !== "" ? mName5.value : "Zähler 6"
 				secondaryText: mSum5.valid ? mSum5.value : ""
 				onClicked: Global.pageManager.pushPage("qrc:/Mieterstrom/MieterstromMeter.qml", { slotIndex: 5 })
 				preferredVisible: root.running
 			}
 
 			ListNavigation {
-				text: mName6.valid && mName6.value !== "" ? mName6.value : "Shelly 7"
+				text: mName6.valid && mName6.value !== "" ? mName6.value : "Zähler 7"
 				secondaryText: mSum6.valid ? mSum6.value : ""
 				onClicked: Global.pageManager.pushPage("qrc:/Mieterstrom/MieterstromMeter.qml", { slotIndex: 6 })
 				preferredVisible: root.running
 			}
 
 			ListNavigation {
-				text: mName7.valid && mName7.value !== "" ? mName7.value : "Shelly 8"
+				text: mName7.valid && mName7.value !== "" ? mName7.value : "Zähler 8"
 				secondaryText: mSum7.valid ? mSum7.value : ""
 				onClicked: Global.pageManager.pushPage("qrc:/Mieterstrom/MieterstromMeter.qml", { slotIndex: 7 })
 				preferredVisible: root.running

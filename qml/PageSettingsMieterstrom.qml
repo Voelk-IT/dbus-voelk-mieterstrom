@@ -82,13 +82,13 @@ MbPage {
 		}
 
 		MbItemText {
-			text: "Shelly-Zähler"
+			text: "Zähler (Shelly oder Victron)"
 			show: root.running
 		}
 
 		MbSubMenu {
 			property VBusItem nameItem: VBusItem { bind: Utils.path(root.svc, "/Meters/0/Name") }
-			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Shelly 1"
+			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Zähler 1"
 			item.bind: Utils.path(root.svc, "/Meters/0/Summary")
 			show: root.running
 			writeAccessLevel: User.AccessUser
@@ -97,7 +97,7 @@ MbPage {
 
 		MbSubMenu {
 			property VBusItem nameItem: VBusItem { bind: Utils.path(root.svc, "/Meters/1/Name") }
-			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Shelly 2"
+			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Zähler 2"
 			item.bind: Utils.path(root.svc, "/Meters/1/Summary")
 			show: root.running
 			writeAccessLevel: User.AccessUser
@@ -106,7 +106,7 @@ MbPage {
 
 		MbSubMenu {
 			property VBusItem nameItem: VBusItem { bind: Utils.path(root.svc, "/Meters/2/Name") }
-			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Shelly 3"
+			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Zähler 3"
 			item.bind: Utils.path(root.svc, "/Meters/2/Summary")
 			show: root.running
 			writeAccessLevel: User.AccessUser
@@ -115,7 +115,7 @@ MbPage {
 
 		MbSubMenu {
 			property VBusItem nameItem: VBusItem { bind: Utils.path(root.svc, "/Meters/3/Name") }
-			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Shelly 4"
+			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Zähler 4"
 			item.bind: Utils.path(root.svc, "/Meters/3/Summary")
 			show: root.running
 			writeAccessLevel: User.AccessUser
@@ -124,7 +124,7 @@ MbPage {
 
 		MbSubMenu {
 			property VBusItem nameItem: VBusItem { bind: Utils.path(root.svc, "/Meters/4/Name") }
-			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Shelly 5"
+			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Zähler 5"
 			item.bind: Utils.path(root.svc, "/Meters/4/Summary")
 			show: root.running
 			writeAccessLevel: User.AccessUser
@@ -133,7 +133,7 @@ MbPage {
 
 		MbSubMenu {
 			property VBusItem nameItem: VBusItem { bind: Utils.path(root.svc, "/Meters/5/Name") }
-			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Shelly 6"
+			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Zähler 6"
 			item.bind: Utils.path(root.svc, "/Meters/5/Summary")
 			show: root.running
 			writeAccessLevel: User.AccessUser
@@ -142,7 +142,7 @@ MbPage {
 
 		MbSubMenu {
 			property VBusItem nameItem: VBusItem { bind: Utils.path(root.svc, "/Meters/6/Name") }
-			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Shelly 7"
+			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Zähler 7"
 			item.bind: Utils.path(root.svc, "/Meters/6/Summary")
 			show: root.running
 			writeAccessLevel: User.AccessUser
@@ -151,7 +151,7 @@ MbPage {
 
 		MbSubMenu {
 			property VBusItem nameItem: VBusItem { bind: Utils.path(root.svc, "/Meters/7/Name") }
-			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Shelly 8"
+			description: nameItem.valid && nameItem.value !== "" ? nameItem.value : "Zähler 8"
 			item.bind: Utils.path(root.svc, "/Meters/7/Summary")
 			show: root.running
 			writeAccessLevel: User.AccessUser

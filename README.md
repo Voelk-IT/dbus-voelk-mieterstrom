@@ -180,6 +180,24 @@ Zum Einschalten in `/data/dbus-voelk-mieterstrom/config.json` unter `settings` d
 |---|---|
 | ![Dialog zum Hinzufügen eines Shelly mit Verbindungstest](docs/shelly-hinzufuegen.png) | ![Dialog für einen virtuellen Zähler mit Auswahl der Shellys und Vorzeichen](docs/virtueller-zaehler.png) |
 
+## Victron-Energiezähler und geeichte Zähler (MID)
+
+Ab Version 1.1 kann ein Zähler statt eines Shelly auch ein Energiezähler sein, den das GX-Gerät
+schon selbst führt: Victron VM-3P75CT, Carlo Gavazzi EM24, ET340 und EM540, ABB und Eastron über
+Modbus und alles andere, das als Netzzähler, AC-Last oder PV-Wechselrichter in der Geräteliste steht.
+
+Auf der Seite eines Zählers „Zählerart“ auf „Victron-Energiezähler“ stellen und die Nummer aus der
+Liste „Gefundene Zähler“ einstellen. Das Plugin liest diesen Zähler nur – es ändert nichts an ihm und
+meldet ihn nicht ein zweites Mal an. Übertragen wird das Summenregister des Zählers (saldierend, wie
+es der Zähler selbst anzeigt). Wechselt der Zähler den Anschluss, findet ihn das Plugin über die
+Seriennummer wieder.
+
+Zum Ausprobieren ohne Zähler: `python3 tools/dbus-meter-simulator.py --watt 600` meldet einen
+simulierten Zähler am GX-Gerät an, bis das Programm beendet wird.
+
+Geprüft am Cerbo GX (Venus OS 3.80) mit diesem simulierten Zähler; mit einem echten VM-3P75CT oder
+EM24 noch nicht.
+
 ## Testen ohne zweiten Shelly
 
 `tools/shelly-simulator.py` spielt auf dem GX-Gerät einen Shelly Pro 3EM nach, mit dem
