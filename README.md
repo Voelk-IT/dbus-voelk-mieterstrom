@@ -180,6 +180,21 @@ Zum Einschalten in `/data/dbus-voelk-mieterstrom/config.json` unter `settings` d
 |---|---|
 | ![Dialog zum Hinzufügen eines Shelly mit Verbindungstest](docs/shelly-hinzufuegen.png) | ![Dialog für einen virtuellen Zähler mit Auswahl der Shellys und Vorzeichen](docs/virtueller-zaehler.png) |
 
+## Testen ohne zweiten Shelly
+
+`tools/shelly-simulator.py` spielt auf dem GX-Gerät einen Shelly Pro 3EM nach, mit dem
+Verbrauch einer Wohnung und einem Zählerstand, der wie bei einem echten Zähler hochläuft.
+Damit lässt sich zum Beispiel der Zähler eines Mieters simulieren:
+
+```
+setsid nohup python3 /data/dbus-voelk-mieterstrom/tools/shelly-simulator.py >/var/log/shelly-simulator.log 2>&1 &
+```
+
+Im Menü als Shelly mit der Adresse `127.0.0.1:8930` eintragen. Eine feste Leistung setzt
+`wget -qO- "http://127.0.0.1:8930/sim?power=2000"`, zurück auf automatisch geht es mit
+`power=auto`. Nach einem Neustart des GX-Geräts muss der Simulator neu gestartet werden.
+Die Werte sind erfunden und nur zum Testen gedacht.
+
 ## Stand
 
 - **Auf einem GX-Gerät gelaufen (als Shelly-Plugin, vor der Umbenennung):** Venus OS v3.80~39 mit der klassischen Oberfläche und einem
