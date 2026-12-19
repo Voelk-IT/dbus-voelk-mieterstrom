@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mieterstrom: Zähler verwalten</title>
+<style>
+/* Layout: eine Spalte, oben die Summenzaehler (das Ergebnis), darunter die Shellys (die Quellen) */
+:root {
+  --bg: #f3f5f7; --panel: #ffffff; --line: #d9dee4; --text: #17212b; --muted: #5d6b79;
+  --accent: #1463a8; --accent-text: #ffffff;
+  --import: #b45f06; --export: #1d7a46; --bad: #b3261e; --chip: #e9edf1;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12171c; --panel: #1b2229; --line: #2e3842; --text: #e6ebf0; --muted: #96a3b0;
+    --accent: #5aa7e6; --accent-text: #0b1620;
+    --import: #f0a04b; --export: #5fcb8b; --bad: #f2867f; --chip: #27313b;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 15px/1.45 var(--sans); padding-bottom: 96px; }
+header { background: var(--panel); border-bottom: 1px solid var(--line); }
+.wrap { max-width: 920px; margin: 0 auto; padding: 0 16px; }
+header .wrap { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding-top: 14px; padding-bottom: 14px; }
+h1 { font-size: 19px; margin: 0; }
+h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.sub { color: var(--muted); font-size: 13px; }
+section { margin-top: 28px; }
+.sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.list { display: flex; flex-direction: column; gap: 10px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px;
+  display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; align-items: start; }
+.card.off { opacity: .6; }
+.card h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.meta { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.actions { display: flex; gap: 6px; }
+.values { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline;
+  font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); }
+.values b { color: var(--text); font-weight: 600; }
+.big { font-size: 24px; font-weight: 650; color: var(--text); font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.ok { background: var(--export); } .dot.bad { background: var(--bad); }
+.pill { font: 600 12px var(--sans); padding: 2px 8px; border-radius: 999px; background: var(--chip); color: var(--muted); }
+.pill.import { color: var(--import); } .pill.export { color: var(--export); } .pill.bad { color: var(--bad); }
+.chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { background: var(--chip); border-radius: 6px; padding: 2px 8px; font-size: 13px; }
+.chip i { font-style: normal; font-family: var(--mono); font-weight: 700; margin-right: 4px; }
+.empty { border: 1px dashed var(--line); border-radius: 8px; padding: 18px; color: var(--muted); text-align: center; }
+.err { color: var(--bad); font-size: 13px; }
+button { font: inherit; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+  padding: 6px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+button.danger { color: var(--bad); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text);
+  padding: 0; width: min(560px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgba(0, 0, 0, .45); }
+dialog form { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+dialog h3 { margin: 0; font-size: 17px; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; }
+.row > * { flex: 1 1 150px; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 14px; }
+input[type=text], input[type=password], input[type=number], select {
+  font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  padding: 7px 9px; width: 100%; }
+.hint { font-size: 12.5px; color: var(--muted); margin: 0; }
+.probe { background: var(--bg); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+.members { display: flex; flex-direction: column; gap: 6px; }
+.member { display: flex; align-items: center; gap: 10px; background: var(--bg); border-radius: 6px; padding: 6px 10px; }
+.member span { flex: 1; overflow-wrap: anywhere; }
+.member select { width: auto; }
+.foot { display: flex; justify-content: flex-end; gap: 8px; }
+#savebar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel); border-top: 1px solid var(--line);
+  padding: 12px 16px; display: none; }
+#savebar.show { display: block; }
+#savebar .wrap { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+#savebar .msg { flex: 1 1 220px; }
+.settings { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Mieterstrom</h1>
+  <span class="sub" id="status">verbinde …</span>
+</div></header>
+
+<main class="wrap">
+  <section>
+    <div class="sec-head"><h2>Virtuelle Zähler</h2><button id="add-virtual" type="button">+ Virtueller Zähler</button></div>
+    <div class="list" id="virtuals"></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Shelly-Zähler</h2><button id="add-meter" type="button">+ Shelly hinzufügen</button></div>
+    <div class="list" id="meters"></div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Übertragung an Portal</h2><button id="up-now" type="button">Jetzt übertragen</button></div>
+    <div class="settings">
+      <label class="check"><input type="checkbox" id="up-enabled">Zählerstände der Shellys mit Abrechnungsrolle übertragen</label>
+      <div class="row" style="margin-top:10px">
+        <label>Kunden-ID<input type="text" id="up-customer" maxlength="24" inputmode="numeric" autocomplete="off"></label>
+        <label>Abstand der Messpunkte<select id="up-interval">
+          <option value="60">1 Minute</option><option value="300">5 Minuten</option>
+          <option value="900">15 Minuten</option><option value="3600">60 Minuten</option>
+        </select></label>
+        <label>Portal-Adresse<input type="url" id="up-url" maxlength="200"></label>
+      </div>
+      <p class="hint" id="up-hint" style="margin-top:10px"></p>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Einstellungen</h2></div>
+    <div class="settings">
+      <div class="row">
+        <label>Abfrageintervall (ms)<input type="number" id="set-interval" min="250" max="60000" step="50"></label>
+        <label>Port dieser Oberfläche<input type="number" id="set-port" min="1024" max="65535"></label>
+        <label>Passwort für diese Oberfläche<input type="password" id="set-pw" autocomplete="new-password"></label>
+      </div>
+      <p class="hint" id="pw-hint" style="margin-top:10px"></p>
+    </div>
+  </section>
+</main>
+
+<div id="savebar"><div class="wrap">
+  <span class="msg" id="save-msg">Ungespeicherte Änderungen. Beim Speichern startet der Dienst kurz neu.</span>
+  <button type="button" id="discard">Verwerfen</button>
+  <button type="button" class="primary" id="save">Speichern und übernehmen</button>
+</div></div>
+
+<dialog id="dlg-meter"><form method="dialog" id="form-meter">
+  <h3 id="m-title">Shelly-Zähler</h3>
+  <div class="row">
+    <label>Name<input type="text" id="m-name" maxlength="40" required></label>
+    <label>IP-Adresse oder Hostname<input type="text" id="m-host" placeholder="192.168.1.50" required></label>
+  </div>
+  <div class="row">
+    <label>Passwort (nur falls am Shelly gesetzt)<input type="password" id="m-pass" autocomplete="new-password"></label>
+    <label>Benutzer (nur Gen1)<input type="text" id="m-user" placeholder="admin"></label>
+  </div>
+  <div class="row" style="align-items:center">
+    <button type="button" id="m-probe" style="flex:0 0 auto">Verbindung testen</button>
+    <div class="probe" id="m-probe-out" hidden></div>
+  </div>
+  <div class="row">
+    <label>Messart<select id="m-mode">
+      <option value="three">Dreiphasig (Kanäle A, B, C = L1, L2, L3)</option>
+      <option value="single">Einzelner Kanal auf einer Phase</option>
+    </select></label>
+  </div>
+  <div class="row" id="m-single">
+    <label>Kanal am Shelly<select id="m-channel">
+      <option value="0">Kanal 0 / A</option><option value="1">Kanal 1 / B</option><option value="2">Kanal 2 / C</option>
+    </select></label>
+    <label>liegt auf Phase<select id="m-phase">
+      <option value="1">L1</option><option value="2">L2</option><option value="3">L3</option>
+    </select></label>
+  </div>
+  <label class="check"><input type="checkbox" id="m-invert">Vorzeichen umkehren (Stromwandler verkehrt herum montiert)</label>
+  <label class="check"><input type="checkbox" id="m-enabled">Aktiv</label>
+  <div class="row">
+    <label>Zusätzlich als eigenes Gerät im GX anzeigen<select id="m-role">
+      <option value="none">Nein, nur für virtuelle Zähler nutzen</option>
+      <option value="acload">Ja, als AC-Last</option>
+      <option value="pvinverter">Ja, als PV-Wechselrichter</option>
+      <option value="grid">Ja, als Netzzähler</option>
+    </select></label>
+    <label id="m-inst-wrap">Geräte-Instanz<input type="number" id="m-instance" min="1" max="255"></label>
+  </div>
+  <div class="row">
+    <label>Abrechnungsrolle für das Portal<select id="m-report">
+      <option value="none">Keine, nicht übertragen</option>
+      <option value="grid">Netzzähler</option>
+      <option value="inverter">Wechselrichter-Ausgang</option>
+      <option value="load">Verbraucher</option>
+    </select></label>
+  </div>
+  <p class="err" id="m-err"></p>
+  <div class="foot"><button type="button" data-close>Abbrechen</button><button class="primary" type="submit">Übernehmen</button></div>
+</form></dialog>
+
+<dialog id="dlg-virtual"><form method="dialog" id="form-virtual">
+  <h3 id="v-title">Virtueller Zähler</h3>
+  <div class="row">
+    <label>Name<input type="text" id="v-name" maxlength="40" required></label>
+    <label>Erscheint im GX als<select id="v-role">
+      <option value="grid">Netzzähler</option>
+      <option value="pvinverter">PV-Wechselrichter</option>
+      <option value="acload">AC-Last</option>
+    </select></label>
+  </div>
+  <div>
+    <label style="margin-bottom:6px">Diese Shellys werden zusammengerechnet</label>
+    <div class="members" id="v-members"></div>
+  </div>
+  <p class="hint">Positive Summe bedeutet Bezug, negative Summe Einspeisung. Mit „abziehen“ geht ein Zähler mit umgekehrtem Vorzeichen in die Summe ein.</p>
+  <div class="row">
+    <label>Geräte-Instanz<input type="number" id="v-instance" min="1" max="255"></label>
+    <label id="v-pos-wrap">Position (PV)<select id="v-position">
+      <option value="0">AC-Eingang 1</option><option value="1">AC-Ausgang</option><option value="2">AC-Eingang 2</option>
+    </select></label>
+    <label>Wenn ein Shelly ausfällt<select id="v-fail">
+      <option value="invalid">Zähler im GX abmelden (für ESS)</option>
+      <option value="partial">Mit den übrigen weiterrechnen</option>
+    </select></label>
+  </div>
+  <label class="check"><input type="checkbox" id="v-enabled">Aktiv</label>
+  <p class="err" id="v-err"></p>
+  <div class="foot"><button type="button" data-close>Abbrechen</button><button class="primary" type="submit">Übernehmen</button></div>
+</form></dialog>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const ROLE = { grid: 'Netzzähler', pvinverter: 'PV-Wechselrichter', acload: 'AC-Last', none: '' };
+const REPORT = { grid: 'Netzzähler', inverter: 'Wechselrichter-Ausgang', load: 'Verbraucher', none: '' };
+let cfg = null, savedJson = '', live = { meters: {}, virtuals: {}, upload: null }, editing = null, restarting = false;
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid);
+  return el;
+}
+const watts = v => (Math.abs(v) >= 10000 ? (v / 1000).toFixed(2) + ' kW' : Math.round(v) + ' W');
+const newId = p => p + Math.random().toString(36).slice(2, 9);
+const dirty = () => cfg && JSON.stringify(cfg) !== savedJson;
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'Fehler ' + r.status);
+  return data;
+}
+
+async function loadConfig() {
+  cfg = await api('/api/config');
+  for (const m of cfg.meters) m.password = null;      // null = gespeichertes Passwort behalten
+  cfg.settings.ui_password = null;
+  savedJson = JSON.stringify(cfg);
+  $('set-interval').value = cfg.settings.poll_interval_ms;
+  $('set-port').value = cfg.settings.http_port;
+  $('set-pw').value = '';
+  $('up-enabled').checked = !!cfg.settings.upload_enabled;
+  $('up-customer').value = cfg.settings.upload_customer || '';
+  $('up-url').value = cfg.settings.upload_url || '';
+  $('up-interval').value = String(cfg.settings.upload_interval_s || 300);
+  if (!$('up-interval').value) $('up-interval').value = '300';
+  render();
+}
+
+function phaseValues(d) {
+  if (!d || !d.phases) return [];
+  return Object.keys(d.phases).sort().map(k => h('span', {}, 'L' + k + ' ', h('b', {}, watts(d.phases[k].p)),
+    ' · ' + d.phases[k].v.toFixed(0) + ' V'));
+}
+
+function render() {
+  if (!cfg) return;
+  const saved = JSON.parse(savedJson);
+  const isSaved = (list, item) => JSON.stringify(saved[list].find(x => x.id === item.id)) === JSON.stringify(item);
+  const nameOf = id => (cfg.meters.find(m => m.id === id) || {}).name || '?';
+
+  const vBox = $('virtuals'); vBox.replaceChildren();
+  if (!cfg.virtuals.length) vBox.append(h('div', { class: 'empty' },
+    cfg.meters.length ? 'Noch kein virtueller Zähler. Lege einen an, um mehrere Shellys zu einer Summe zusammenzufassen.'
+                      : 'Füge zuerst unten mindestens einen Shelly hinzu.'));
+  for (const v of cfg.virtuals) {
+    const d = live.virtuals[v.id], ok = isSaved('virtuals', v);
+    let big = '–', pill = null;
+    if (!v.enabled) pill = h('span', { class: 'pill' }, 'deaktiviert');
+    else if (!ok) pill = h('span', { class: 'pill' }, 'noch nicht gespeichert');
+    else if (d && d.valid) {
+      big = watts(d.total);
+      if (v.role === 'grid') pill = d.total < 0 ? h('span', { class: 'pill export' }, 'Einspeisung')
+                                                : h('span', { class: 'pill import' }, 'Bezug');
+    } else if (d) pill = h('span', { class: 'pill bad' }, 'im GX abgemeldet');
+    vBox.append(h('div', { class: 'card' + (v.enabled ? '' : ' off') },
+      h('div', {},
+        h('h3', {}, v.name, pill),
+        h('div', { class: 'meta' }, ROLE[v.role] + ' · Geräte-Instanz ' + v.instance)),
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', onclick: () => openVirtual(v) }, 'Bearbeiten'),
+        h('button', { type: 'button', class: 'danger', onclick: () => removeItem('virtuals', v) }, 'Löschen')),
+      h('div', { class: 'values' }, h('span', { class: 'big' }, big), ok ? phaseValues(d) : null),
+      h('div', { class: 'chips' }, v.members.map(m =>
+        h('span', { class: 'chip' }, h('i', {}, m.factor < 0 ? '−' : '+'), nameOf(m.meter)))),
+      ok && d ? h('div', { class: 'meta', style: 'grid-column:1/-1' },
+        'Zählerstand seit Einrichtung: Bezug ' + d.ef.toFixed(2) + ' kWh · Einspeisung ' + d.er.toFixed(2) + ' kWh' +
+        (d.missing.length ? ' · fehlt: ' + d.missing.join(', ') : '')) : null));
+  }
+
+  const mBox = $('meters'); mBox.replaceChildren();
+  if (!cfg.meters.length) mBox.append(h('div', { class: 'empty' }, 'Noch kein Shelly eingerichtet.'));
+  for (const m of cfg.meters) {
+    const d = live.meters[m.id], ok = isSaved('meters', m);
+    const dot = h('span', { class: 'dot' + (ok && d ? (d.online ? ' ok' : ' bad') : '') });
+    const info = [m.host, m.mode === 'three' ? 'dreiphasig' : 'Kanal ' + m.channel + ' auf L' + m.phase];
+    if (d && d.model) info.push(d.model + (d.gen ? ' (Gen' + d.gen + ')' : ''));
+    if (m.invert) info.push('Vorzeichen umgekehrt');
+    if (m.publish.role !== 'none') info.push('eigenes Gerät: ' + ROLE[m.publish.role] + ', Instanz ' + m.publish.instance);
+    if (m.report && m.report !== 'none') info.push('Abrechnung: ' + REPORT[m.report]);
+    let vals;
+    if (!m.enabled) vals = h('span', {}, 'deaktiviert');
+    else if (!ok) vals = h('span', {}, 'Werte erscheinen nach dem Speichern');
+    else if (d && d.online) vals = [h('span', {}, 'Summe ', h('b', {}, watts(d.total))), phaseValues(d)];
+    else vals = h('span', { class: 'err' }, (d && d.error) || 'Noch keine Daten');
+    mBox.append(h('div', { class: 'card' + (m.enabled ? '' : ' off') },
+      h('div', {}, h('h3', {}, dot, m.name), h('div', { class: 'meta' }, info.join(' · '))),
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', onclick: () => openMeter(m) }, 'Bearbeiten'),
+        h('button', { type: 'button', class: 'danger', onclick: () => removeItem('meters', m) }, 'Löschen')),
+      h('div', { class: 'values' }, vals)));
+  }
+
+  $('add-virtual').disabled = !cfg.meters.length;
+  const up = live.upload;
+  $('up-now').disabled = !(up && up.active);
+  $('up-hint').textContent = up
+    ? 'Status: ' + up.status + ' · Geräte-Code zur Freigabe im Portal: ' + up.code + ' · Gerät ' + up.device
+    : '';
+  $('pw-hint').textContent = cfg.settings.ui_password_set
+    ? 'Die Oberfläche ist passwortgeschützt (Benutzer beliebig). Feld leer lassen, um das Passwort zu behalten.'
+    : 'Ohne Passwort kann jeder im Netzwerk diese Seite öffnen und die Zähler ändern.';
+  $('savebar').classList.toggle('show', dirty() || restarting);
+}
+
+function removeItem(list, item) {
+  if (list === 'meters') {
+    const used = cfg.virtuals.filter(v => v.members.some(x => x.meter === item.id));
+    const extra = used.length ? '\nEr wird auch aus ' + used.map(v => '„' + v.name + '“').join(', ') + ' entfernt.' : '';
+    if (!confirm('„' + item.name + '“ löschen?' + extra)) return;
+    for (const v of cfg.virtuals) v.members = v.members.filter(x => x.meter !== item.id);
+    cfg.virtuals = cfg.virtuals.filter(v => v.members.length);
+  } else if (!confirm('„' + item.name + '“ löschen?')) return;
+  cfg[list] = cfg[list].filter(x => x.id !== item.id);
+  render();
+}
+
+function freeInstance(start) {
+  const used = new Set(cfg.virtuals.map(v => v.instance).concat(
+    cfg.meters.filter(m => m.publish.role !== 'none').map(m => m.publish.instance)));
+  let n = start; while (used.has(n)) n++;
+  return n;
+}
+
+/* ---------- Shelly-Dialog ---------- */
+function openMeter(m) {
+  editing = m || null;
+  const d = m || { name: '', host: '', username: '', mode: 'three', channel: 0, phase: 1, invert: false,
+                   enabled: true, report: 'none', publish: { role: 'none', instance: freeInstance(50), position: 0 } };
+  $('m-title').textContent = m ? 'Shelly bearbeiten' : 'Shelly hinzufügen';
+  $('m-name').value = d.name; $('m-host').value = d.host; $('m-user').value = d.username || '';
+  $('m-pass').value = ''; $('m-pass').placeholder = m && m.has_password ? 'gespeichert, leer = behalten' : '';
+  $('m-mode').value = d.mode; $('m-channel').value = d.channel; $('m-phase').value = d.phase;
+  $('m-invert').checked = d.invert; $('m-enabled').checked = d.enabled;
+  $('m-role').value = d.publish.role; $('m-instance').value = d.publish.instance;
+  $('m-report').value = d.report || 'none';
+  $('m-err').textContent = ''; $('m-probe-out').hidden = true;
+  syncMeterForm();
+  $('dlg-meter').showModal();
+}
+function syncMeterForm() {
+  $('m-single').style.display = $('m-mode').value === 'single' ? '' : 'none';
+  $('m-inst-wrap').style.visibility = $('m-role').value === 'none' ? 'hidden' : '';
+}
+$('m-mode').onchange = syncMeterForm; $('m-role').onchange = syncMeterForm;
+function meterPassword() {
+  const typed = $('m-pass').value;
+  if (typed) return typed;
+  return editing && editing.has_password ? null : '';
+}
+$('m-probe').onclick = async () => {
+  const out = $('m-probe-out'); out.hidden = false; out.textContent = 'Frage Shelly ab …';
+  try {
+    const r = await api('/api/probe', { id: editing ? editing.id : '', host: $('m-host').value.trim(),
+      username: $('m-user').value.trim(), password: meterPassword() });
+    out.textContent = r.model + ' (Gen' + r.gen + ') gefunden. ' +
+      r.channels.map(c => 'Kanal ' + c.id + ': ' + watts(c.p)).join(', ');
+    if (!editing) { $('m-mode').value = r.suggest_mode; syncMeterForm(); }
+    const sel = $('m-channel'), cur = sel.value;
+    sel.replaceChildren(...r.channels.map(c => h('option', { value: c.id }, 'Kanal ' + c.id + ' (' + watts(c.p) + ')')));
+    if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+    if (!$('m-name').value) $('m-name').value = r.model;
+  } catch (e) { out.textContent = 'Test fehlgeschlagen: ' + e.message; }
+};
+$('form-meter').onsubmit = ev => {
+  ev.preventDefault();
+  const m = editing || { id: newId('m'), has_password: false };
+  const pw = meterPassword();
+  Object.assign(m, {
+    name: $('m-name').value.trim(), host: $('m-host').value.trim(), username: $('m-user').value.trim(),
+    password: pw, has_password: pw === null ? true : !!pw,
+    mode: $('m-mode').value, channel: +$('m-channel').value, phase: +$('m-phase').value,
+    invert: $('m-invert').checked, enabled: $('m-enabled').checked, report: $('m-report').value,
+    publish: { role: $('m-role').value, instance: +$('m-instance').value || freeInstance(50),
+               position: (m.publish || {}).position || 0 } });
+  if (!editing) cfg.meters.push(m);
+  $('dlg-meter').close(); render();
+};
+
+/* ---------- Dialog virtueller Zaehler ---------- */
+function openVirtual(v) {
+  editing = v || null;
+  const d = v || { name: cfg.virtuals.length ? '' : 'Netz gesamt', role: 'grid', instance: freeInstance(40),
+                   position: 0, on_fail: 'invalid', enabled: true, members: [] };
+  $('v-title').textContent = v ? 'Virtuellen Zähler bearbeiten' : 'Virtueller Zähler';
+  $('v-name').value = d.name; $('v-role').value = d.role; $('v-instance').value = d.instance;
+  $('v-position').value = d.position; $('v-fail').value = d.on_fail; $('v-enabled').checked = d.enabled;
+  $('v-err').textContent = '';
+  $('v-members').replaceChildren(...cfg.meters.map(m => {
+    const mem = d.members.find(x => x.meter === m.id);
+    return h('div', { class: 'member' },
+      h('input', { type: 'checkbox', id: 'vm-' + m.id, 'data-meter': m.id, checked: !!mem || (!v && cfg.meters.length <= 2) }),
+      h('span', {}, h('label', { for: 'vm-' + m.id, style: 'color:var(--text);font-size:14px' }, m.name)),
+      h('select', { 'data-factor': m.id, 'aria-label': 'Vorzeichen für ' + m.name },
+        h('option', { value: '1', selected: !mem || mem.factor > 0 }, '+ addieren'),
+        h('option', { value: '-1', selected: !!mem && mem.factor < 0 }, '− abziehen')));
+  }));
+  syncVirtualForm();
+  $('dlg-virtual').showModal();
+}
+function syncVirtualForm() { $('v-pos-wrap').style.display = $('v-role').value === 'pvinverter' ? '' : 'none'; }
+$('v-role').onchange = syncVirtualForm;
+$('form-virtual').onsubmit = ev => {
+  ev.preventDefault();
+  const members = [...document.querySelectorAll('#v-members input:checked')].map(c => ({
+    meter: c.dataset.meter, factor: +document.querySelector('[data-factor="' + c.dataset.meter + '"]').value }));
+  if (!members.length) { $('v-err').textContent = 'Wähle mindestens einen Shelly aus.'; return; }
+  const v = editing || { id: newId('v') };
+  Object.assign(v, { name: $('v-name').value.trim(), role: $('v-role').value, instance: +$('v-instance').value,
+    position: +$('v-position').value, on_fail: $('v-fail').value, enabled: $('v-enabled').checked, members });
+  if (!editing) cfg.virtuals.push(v);
+  $('dlg-virtual').close(); render();
+};
+for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
+
+/* ---------- Einstellungen, Speichern ---------- */
+$('set-interval').oninput = () => { cfg.settings.poll_interval_ms = +$('set-interval').value; render(); };
+$('set-port').oninput = () => { cfg.settings.http_port = +$('set-port').value; render(); };
+$('set-pw').oninput = () => { cfg.settings.ui_password = $('set-pw').value || null; render(); };
+$('up-enabled').onchange = () => { cfg.settings.upload_enabled = $('up-enabled').checked; render(); };
+$('up-customer').oninput = () => { cfg.settings.upload_customer = $('up-customer').value.trim(); render(); };
+$('up-url').oninput = () => { cfg.settings.upload_url = $('up-url').value.trim(); render(); };
+$('up-interval').onchange = () => { cfg.settings.upload_interval_s = +$('up-interval').value; render(); };
+$('up-now').onclick = async () => {
+  try { await api('/api/upload-now', {}); } catch (e) { alert(e.message); }
+};
+$('add-meter').onclick = () => openMeter(null);
+$('add-virtual').onclick = () => openVirtual(null);
+$('discard').onclick = () => loadConfig();
+$('save').onclick = async () => {
+  const msg = $('save-msg');
+  try {
+    $('save').disabled = true;
+    const port = cfg.settings.http_port, moved = port !== JSON.parse(savedJson).settings.http_port;
+    await api('/api/config', cfg);
+    restarting = true;
+    msg.textContent = 'Gespeichert. Der Dienst startet neu …';
+    if (moved) { setTimeout(() => { location.href = location.protocol + '//' + location.hostname + ':' + port + '/'; }, 4000); return; }
+    for (let i = 0; i < 30; i++) {
+      await new Promise(r => setTimeout(r, 1000));
+      try { await loadConfig(); break; } catch (e) { /* noch nicht wieder da */ }
+    }
+    restarting = false;
+    msg.textContent = 'Ungespeicherte Änderungen. Beim Speichern startet der Dienst kurz neu.';
+  } catch (e) {
+    msg.textContent = 'Nicht gespeichert: ' + e.message;
+  } finally { $('save').disabled = false; render(); }
+};
+window.addEventListener('beforeunload', ev => { if (dirty()) ev.preventDefault(); });
+
+async function poll() {
+  try {
+    live = await api('/api/live');
+    $('status').textContent = 'verbunden · Version ' + live.version;
+    if (!document.querySelector('dialog[open]')) render();
+  } catch (e) { $('status').textContent = restarting ? 'Dienst startet neu …' : 'keine Verbindung zum Dienst'; }
+  setTimeout(poll, 1000);
+}
+loadConfig().then(poll).catch(e => { $('status').textContent = 'Fehler: ' + e.message; setTimeout(() => location.reload(), 3000); });
+</script>
+</body>
+</html>
