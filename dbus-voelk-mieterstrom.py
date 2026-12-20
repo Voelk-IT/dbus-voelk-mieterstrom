@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import requests
 from requests.auth import HTTPBasicAuth, HTTPDigestAuth
 
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 BASE_DIR = os.path.dirname(os.path.realpath(__file__))
 CONFIG_FILE = os.path.join(BASE_DIR, 'config.json')
 STATE_FILE = os.path.join(BASE_DIR, 'state.json')
@@ -666,6 +666,56 @@ class DbusMeterRuntime(threading.Thread):
         return out
 
 
+def system_values(v):
+    """Akku, PV, Netz und Verbrauch aus den Werten von com.victronenergy.system.
+    Was die Anlage nicht hat, fehlt (None); ohne jeden Wert kommt None zurueck."""
+    g = lambda path: _num_or_none(v.get(path))
+
+    def total(paths):
+        vals = [x for x in (g(p) for p in paths) if x is not None]
+        return round(sum(vals), 1) if vals else None
+
+    phases = ('L1', 'L2', 'L3')
+    out = {
+        'soc': g('/Dc/Battery/Soc'),
+        'battery_w': g('/Dc/Battery/Power'),
+        'battery_v': g('/Dc/Battery/Voltage'),
+        'pv_w': total(['/Dc/Pv/Power'] + ['/Ac/PvOnGrid/%s/Power' % p for p in phases]
+                      + ['/Ac/PvOnOutput/%s/Power' % p for p in phases]
+                      + ['/Ac/PvOnGenset/%s/Power' % p for p in phases]),
+        'grid_w': total(['/Ac/Grid/%s/Power' % p for p in phases]),
+        'load_w': total(['/Ac/Consumption/%s/Power' % p for p in phases]),
+    }
+    out = {k: (round(x, 2) if x is not None else None) for k, x in out.items()}
+    return out if any(x is not None for x in out.values()) else None
+
+
+class SystemReader:
+    """Liest die Anlagenwerte des GX-Geraets (nur lesend, eigene Verbindung)."""
+
+    SERVICE = 'com.victronenergy.system'
+
+    def __init__(self):
+        self._bus = None
+
+    def __call__(self):
+        if NO_DBUS:
+            return system_values(FAKE_DBUS_VALUES.get(self.SERVICE, {}))
+        try:
+            if self._bus is None:
+                self._bus = new_bus()
+                self._bus.set_exit_on_disconnect(False)
+            return system_values(_bus_values(self._bus, self.SERVICE))
+        except Exception:
+            if self._bus is not None:
+                try:
+                    self._bus.close()
+                except Exception:
+                    pass
+                self._bus = None
+            raise
+
+
 def make_runtime(cfg, interval):
     if cfg.get('source') == 'dbus':
         return DbusMeterRuntime(cfg, interval)
@@ -969,7 +1019,7 @@ class App:
             m.start()
         self.uploader = None
         if s.get('upload_enabled') and s.get('upload_customer') and s.get('upload_url'):
-            self.uploader = upload.Uploader(self.meters, s, QUEUE_FILE, VERSION)
+            self.uploader = upload.Uploader(self.meters, s, QUEUE_FILE, VERSION, system=SystemReader())
             self.uploader.start()
             log.info('Übertragung an %s alle %d s, Gerät %s', s['upload_url'], s['upload_interval_s'],
                      self.uploader.device)

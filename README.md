@@ -198,6 +198,13 @@ simulierten Zähler am GX-Gerät an, bis das Programm beendet wird.
 Geprüft am Cerbo GX (Venus OS 3.80) mit diesem simulierten Zähler; mit einem echten VM-3P75CT oder
 EM24 noch nicht.
 
+## Anlagenwerte
+
+Ab Version 1.2 überträgt das Plugin mit jedem Messpunkt auch, was das GX-Gerät über seine Anlage weiß:
+Ladezustand, Leistung und Spannung des Akkus, PV-Leistung, Netzleistung und Verbrauch. Die Werte werden
+nur gelesen (`com.victronenergy.system`). Was eine Anlage nicht hat, wird nicht gesendet. Eine
+VRM-Verbindung braucht das Portal dafür nicht.
+
 ## Testen ohne zweiten Shelly
 
 `tools/shelly-simulator.py` spielt auf dem GX-Gerät einen Shelly Pro 3EM nach, mit dem

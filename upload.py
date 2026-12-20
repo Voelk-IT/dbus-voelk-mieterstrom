@@ -113,9 +113,10 @@ class Uploader(threading.Thread):
     RETRY = 60.0         # Sekunden bis zum naechsten Versuch nach einem Fehler
     MIN_TIME = 1704067200  # 1.1.2024 - davor ist die Uhr des Geraets nicht gestellt
 
-    def __init__(self, meters, settings, queue_file, version='', clock=time.time):
+    def __init__(self, meters, settings, queue_file, version='', clock=time.time, system=None):
         super().__init__(daemon=True, name='upload')
         self.meters = meters                      # {id: MeterRuntime}
+        self._system = system
         self.url = settings['upload_url']
         self.customer = settings['upload_customer']
         self.key = settings['upload_key']
@@ -216,7 +217,17 @@ class Uploader(threading.Thread):
         if not entries:
             return False
         with self._lock:
-            self.queue.append({'ts': int(ts), 'meters': entries})
+            record = {'ts': int(ts), 'meters': entries}
+            # Anlagenwerte des GX-Geraets (Akku, PV, Netz, Verbrauch), wenn es welche hat
+            if self._system is not None:
+                try:
+                    values = self._system()
+                except Exception as e:
+                    values = None
+                    log.debug('Anlagenwerte nicht lesbar: %s', e)
+                if values:
+                    record['system'] = values
+            self.queue.append(record)
             if len(self.queue) > self.MAX_QUEUE:
                 for _ in range(self.DROP):
                     self.queue.popleft()
