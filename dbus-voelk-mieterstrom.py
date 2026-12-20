@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import requests
 from requests.auth import HTTPBasicAuth, HTTPDigestAuth
 
-VERSION = '1.3.0'
+VERSION = '1.3.1'
 BASE_DIR = os.path.dirname(os.path.realpath(__file__))
 CONFIG_FILE = os.path.join(BASE_DIR, 'config.json')
 STATE_FILE = os.path.join(BASE_DIR, 'state.json')
@@ -478,9 +478,9 @@ class MeterRuntime(threading.Thread):
 # werden von dort nur gelesen.
 # --------------------------------------------------------------------------
 
-DBUS_KINDS = {'grid': 'Netzzähler', 'acload': 'AC-Last', 'pvinverter': 'PV-Wechselrichter'}
+DBUS_KINDS = {'grid': 'Netzzähler', 'acload': 'AC-Last', 'pvinverter': 'PV-Wechselrichter', 'evcharger': 'Wallbox'}
 OWN_MARK = '.voelkmieterstrom_'   # eigene Dienste nie als Quelle anbieten
-_SERVICE_RE = re.compile(r'^com\.victronenergy\.(grid|acload|pvinverter)\.[A-Za-z0-9_\-.]{1,100}$')
+_SERVICE_RE = re.compile(r'^com\.victronenergy\.(grid|acload|pvinverter|evcharger)\.[A-Za-z0-9_\-.]{1,100}$')
 
 
 def _num_or_none(value):

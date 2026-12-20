@@ -205,6 +205,14 @@ Ladezustand, Leistung und Spannung des Akkus, PV-Leistung, Netzleistung und Verb
 nur gelesen (`com.victronenergy.system`). Was eine Anlage nicht hat, wird nicht gesendet. Eine
 VRM-Verbindung braucht das Portal dafür nicht.
 
+## Wallbox
+
+Eine Victron EV Charging Station am GX-Gerät lässt sich wie ein Victron-Zähler auswählen
+(Zählerart „Victron-Zähler am GX“, sie erscheint in der Liste als „Wallbox“). Ihr eingebauter Zähler
+liefert Leistung und geladene Kilowattstunden. Für Wallboxen anderer Hersteller reicht ein Shelly in
+der Zuleitung. Im Portal wird der Zähler dem Mieter zugeordnet und als „Wallbox / Unterzähler“
+markiert; abgerechnet wird dann alles, was er misst, zum Wallbox-Preis der Anlage.
+
 ## PV-Ertrag je Quelle
 
 Ab Version 1.3 meldet das Plugin jede Erzeugungsquelle am GX-Gerät einzeln: jeden MPPT-Laderegler
