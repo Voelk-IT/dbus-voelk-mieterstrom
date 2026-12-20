@@ -227,6 +227,14 @@ class Uploader(threading.Thread):
                     log.debug('Anlagenwerte nicht lesbar: %s', e)
                 if values:
                     record['system'] = values
+                # Erzeugungsquellen einzeln (MPPT-Laderegler, PV-Wechselrichter)
+                try:
+                    sources = self._system.sources() if hasattr(self._system, 'sources') else None
+                except Exception as e:
+                    sources = None
+                    log.debug('Erzeugungsquellen nicht lesbar: %s', e)
+                if sources:
+                    record['sources'] = sources
             self.queue.append(record)
             if len(self.queue) > self.MAX_QUEUE:
                 for _ in range(self.DROP):

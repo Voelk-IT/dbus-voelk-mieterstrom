@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import requests
 from requests.auth import HTTPBasicAuth, HTTPDigestAuth
 
-VERSION = '1.2.0'
+VERSION = '1.3.0'
 BASE_DIR = os.path.dirname(os.path.realpath(__file__))
 CONFIG_FILE = os.path.join(BASE_DIR, 'config.json')
 STATE_FILE = os.path.join(BASE_DIR, 'state.json')
@@ -690,6 +690,36 @@ def system_values(v):
     return out if any(x is not None for x in out.values()) else None
 
 
+_SOURCE_RE = re.compile(r'^com\.victronenergy\.(solarcharger|pvinverter|multi)\.[A-Za-z0-9_\-.]{1,100}$')
+
+
+def source_values(kind, v):
+    """Eine Erzeugungsquelle (MPPT-Laderegler, PV-Wechselrichter, Multi RS mit
+    PV-Eingang) aus den Werten ihres D-Bus-Dienstes. None, wenn sie keine PV hat."""
+    g = lambda path: _num_or_none(v.get(path))
+    if kind == 'pvinverter':
+        power, total = g('/Ac/Power'), g('/Ac/Energy/Forward')
+    else:
+        power = g('/Yield/Power')
+        # /Yield/System zaehlt immer weiter, /Yield/User laesst sich zuruecksetzen
+        total = g('/Yield/System')
+        if total is None:
+            total = g('/Yield/User')
+    if power is None and total is None:
+        return None
+    inst = _num_or_none(v.get('/DeviceInstance'))
+    name = _text(v.get('/CustomName')) or _text(v.get('/ProductName')) or 'PV'
+    out = {'id': '%s%d' % ('p' if kind == 'pvinverter' else 's', int(inst or 0)),
+           'name': name[:60], 'kind': 'pvinverter' if kind == 'pvinverter' else 'mppt',
+           'power_w': None if power is None else round(power, 1),
+           'yield_kwh': None if total is None else round(total, 3)}
+    # Laderegler mit mehreren Eingaengen: Leistung je Eingang
+    n = int(g('/NrOfTrackers') or 0)
+    if n > 1:
+        out['trackers'] = [round(g('/Pv/%d/P' % i) or 0.0, 1) for i in range(min(n, 8))]
+    return out
+
+
 class SystemReader:
     """Liest die Anlagenwerte des GX-Geraets (nur lesend, eigene Verbindung)."""
 
@@ -697,6 +727,28 @@ class SystemReader:
 
     def __init__(self):
         self._bus = None
+
+    def sources(self):
+        """Alle Erzeugungsquellen am GX-Geraet, fuer den PV-Ertrag je Quelle."""
+        if NO_DBUS:
+            names = sorted(k for k in FAKE_DBUS_VALUES if _SOURCE_RE.match(k))
+            read = lambda n: FAKE_DBUS_VALUES[n]
+        else:
+            if self._bus is None:
+                self._bus = new_bus()
+                self._bus.set_exit_on_disconnect(False)
+            names = sorted(str(n) for n in self._bus.list_names() if _SOURCE_RE.match(str(n)) and OWN_MARK not in str(n))
+            read = lambda n: _bus_values(self._bus, n, timeout=1.5)
+        out, seen = [], set()
+        for name in names[:16]:
+            try:
+                src = source_values(name.split('.')[2], read(name))
+            except Exception:
+                continue
+            if src and src['id'] not in seen:
+                seen.add(src['id'])
+                out.append(src)
+        return out
 
     def __call__(self):
         if NO_DBUS:

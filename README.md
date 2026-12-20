@@ -205,6 +205,13 @@ Ladezustand, Leistung und Spannung des Akkus, PV-Leistung, Netzleistung und Verb
 nur gelesen (`com.victronenergy.system`). Was eine Anlage nicht hat, wird nicht gesendet. Eine
 VRM-Verbindung braucht das Portal dafür nicht.
 
+## PV-Ertrag je Quelle
+
+Ab Version 1.3 meldet das Plugin jede Erzeugungsquelle am GX-Gerät einzeln: jeden MPPT-Laderegler
+und jeden PV-Wechselrichter, mit Name, aktueller Leistung und Ertragszähler. Das Portal bildet
+daraus den Ertrag je Tag und Quelle. Bei Ladereglern mit mehreren Eingängen wird zusätzlich die
+Leistung je Eingang gemeldet; der Ertragszähler gilt für das ganze Gerät.
+
 ## Testen ohne zweiten Shelly
 
 `tools/shelly-simulator.py` spielt auf dem GX-Gerät einen Shelly Pro 3EM nach, mit dem
